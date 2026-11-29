@@ -24,6 +24,7 @@
         <item name="android:textColor">#F4EEE2</item>
         <item name="android:fontFamily">serif</item>
         <item name="android:backgroundDimAmount">0.7</item>
+        <item name="android:listSelector">@drawable/gold_select</item>
     </style>
 
     <style name="GalaxyDialog.Compat" parent="Theme.AppCompat.Dialog.Alert">

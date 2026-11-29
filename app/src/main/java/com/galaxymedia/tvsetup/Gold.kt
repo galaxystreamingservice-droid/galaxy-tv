@@ -47,6 +47,11 @@ object Gold {
         else { tv.setTextColor(Color.WHITE); tv.setTypeface(null, Typeface.BOLD) }
     }
 
+    /** Premium buttons read like the card labels: small spaced capitals. */
+    fun capsButton(p: Prefs, ctx: Context, tv: android.widget.TextView) {
+        if (on(p)) { tv.typeface = caps(ctx); tv.isAllCaps = true; tv.letterSpacing = 0.12f; tv.textSize = 14f }
+    }
+
     fun body(p: Prefs, plain: Int): Int = if (on(p)) MUTED else plain
 
     /** A gold-edged pill instead of the plain system toast. High contrast keeps the system toast. */
