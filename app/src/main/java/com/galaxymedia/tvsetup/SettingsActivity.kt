@@ -54,6 +54,8 @@ class SettingsActivity : AppCompatActivity() {
     private var tab = "Me"
     private var ownerOn = false
     private lateinit var tabBar: LinearLayout
+    private var sectionLabel: TextView? = null
+    private var sectionTitle: TextView? = null
     private fun tabOf(label: String): String = when (label) {
         "Your name", "Contact", "Weather", "Sports scores", "My teams", "Renewal reminder" -> "Me"
         "Background", "Holiday touches", "Highlight color", "Screen effects", "Background movement", "Screen edge",
@@ -87,7 +89,91 @@ class SettingsActivity : AppCompatActivity() {
         render(0)
     }
 
+    /** Gold look: a left rail (name, tabs, version) and a wide panel of rows, like the approved design. */
+    private fun buildGoldShell(): View {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(110, 5, 4, 3)) }
+        val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(215, 8, 6, 5))
+            setPadding(dp(44), dp(40), dp(28), dp(32))
+        }
+        rail.addView(TextView(this).apply {
+            text = "Galaxy Media"; textSize = 13f; setTextColor(gold); typeface = capsFont; isAllCaps = true; letterSpacing = 0.22f
+        })
+        titleView = TextView(this).apply {
+            text = "Settings"; textSize = 40f * prefs.textScale; setTextColor(ivory); typeface = serifFont; setPadding(0, dp(16), 0, 0)
+        }
+        rail.addView(titleView)
+        rail.addView(View(this).apply { setBackgroundColor(gold) }, LinearLayout.LayoutParams(dp(40), dp(1)).apply { topMargin = dp(12); bottomMargin = dp(22) })
+        tabBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        rail.addView(tabBar, LinearLayout.LayoutParams(MATCH, WRAP))
+        rail.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        rail.addView(versionLine())
+        rail.addView(TextView(this).apply { text = "Back to close"; textSize = 15f; setTextColor(Color.argb(150, 244, 238, 226)); typeface = serifFont; setPadding(0, dp(2), 0, 0) })
+        split.addView(rail, LinearLayout.LayoutParams(dp(300), MATCH))
+        split.addView(View(this).apply { setBackgroundColor((gold and 0x00FFFFFF) or 0x66000000) }, LinearLayout.LayoutParams(dp(1), MATCH))
+
+        val pane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(44), dp(40), dp(44), dp(24))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(150, 11, 9, 7), Color.argb(95, 11, 9, 7)))
+        }
+        sectionLabel = TextView(this).apply { textSize = 13f; setTextColor(gold); typeface = capsFont; isAllCaps = true; letterSpacing = 0.22f }
+        sectionTitle = TextView(this).apply { textSize = 34f * prefs.textScale; setTextColor(ivory); typeface = serifFont; setPadding(0, dp(2), 0, dp(14)) }
+        pane.addView(sectionLabel); pane.addView(sectionTitle)
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            clipChildren = false
+            clipToPadding = false
+            addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        pane.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        split.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
+        root.addView(split, FrameLayout.LayoutParams(MATCH, MATCH))
+        return root
+    }
+
+    /** The version line. Holding OK on it opens the owner tools (hidden apps, season tests, preview). */
+    private fun versionLine(): TextView = TextView(this).apply {
+        text = "Version " + try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+        textSize = 12f * prefs.textScale
+        letterSpacing = 0.14f
+        setTextColor(Color.argb(170, 214, 184, 122))
+        typeface = capsFont; isAllCaps = true
+        setPadding(0, dp(6), dp(16), dp(6))
+        isFocusable = true
+        isLongClickable = true
+        setOnFocusChangeListener { v, has -> v.alpha = if (has) 1f else 0.75f }
+        setOnLongClickListener {
+            ownerOn = !ownerOn
+            if (ownerOn && "Owner" !in tabs) tabs += "Owner"
+            if (!ownerOn) { tabs.remove("Owner"); if (tab == "Owner") tab = "Me" }
+            Gold.toast(this@SettingsActivity, if (ownerOn) "Owner tools on" else "Owner tools off", Toast.LENGTH_SHORT)
+            renderTabs(); render(0, false)
+            true
+        }
+    }
+
+    private class Diamond(private val c: Int) : Drawable() {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = c }
+        override fun draw(canvas: android.graphics.Canvas) {
+            val b = bounds; val cx = b.exactCenterX(); val cy = b.exactCenterY(); val r = b.width() / 2f
+            val path = android.graphics.Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close() }
+            canvas.drawPath(path, p)
+        }
+        override fun setAlpha(alpha: Int) { p.alpha = alpha }
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) { p.colorFilter = cf }
+        @Suppress("DEPRECATION") override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
     private fun buildShell(): View {
+        if (premium) return buildGoldShell()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor) }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -206,8 +292,11 @@ class SettingsActivity : AppCompatActivity() {
         val out = mutableListOf<Row>()
         out += Row("Your name", prefs.userName.ifBlank { "Not set" }, false) { askName() }
         out += Row("Contact", "Message Galaxy Media", false) { startActivity(android.content.Intent(this, ContactActivity::class.java)) }
-        val accIdx = out.size
-        out += Row("Highlight color", Themes.accentName(prefs.accent), false) { pickAccent(accIdx) }
+        // The premium look uses one gold highlight, so the color choice only shows in the plain (high contrast) look.
+        if (!premium) {
+            val accIdx = out.size
+            out += Row("Highlight color", Themes.accentName(prefs.accent), false) { pickAccent(accIdx) }
+        }
         out += Row("Sports scores", sportsName(prefs.sports), true) {
             prefs.sports = Themes.next(sportsModes, prefs.sports)
         }
@@ -299,6 +388,16 @@ class SettingsActivity : AppCompatActivity() {
     private fun render(focusIndex: Int, takeFocus: Boolean = true) {
         accent = Themes.accentColor(prefs.accent)
         titleView.setTextColor(if (premium) ivory else accent)
+        if (premium) {
+            sectionLabel?.text = tab
+            sectionTitle?.text = when (tab) {
+                "Me" -> "About you"
+                "Look" -> "How your home screen looks"
+                "Easy to see" -> "Make it easier to read"
+                "Stick" -> "Looking after this stick"
+                else -> "Owner tools"
+            }
+        }
         list.removeAllViews()
         val all = rows()
         val target = all.getOrNull(focusIndex)
@@ -318,15 +417,23 @@ class SettingsActivity : AppCompatActivity() {
         for (t in tabs) {
             val tv = TextView(this).apply {
                 text = t
-                textSize = (if (premium) 22f else 18f) * prefs.textScale
+                textSize = (if (premium) 26f else 18f) * prefs.textScale
                 if (premium) typeface = serifFont
-                gravity = Gravity.CENTER
-                setPadding(dp(22), dp(8), dp(22), dp(10))
+                gravity = if (premium) (Gravity.START or Gravity.CENTER_VERTICAL) else Gravity.CENTER
+                if (premium) { compoundDrawablePadding = dp(16); setPadding(dp(14), dp(10), dp(14), dp(10)) }
+                else setPadding(dp(22), dp(8), dp(22), dp(10))
                 isFocusable = true
                 isClickable = true
             }
             fun paint(has: Boolean) {
                 val on = t == tab
+                if (premium) {
+                    val d = Diamond(if (on || has) (if (has) goldHi else gold) else Color.TRANSPARENT).apply { setBounds(0, 0, dp(10), dp(10)) }
+                    tv.setCompoundDrawablesRelative(d, null, null, null)
+                    tv.setTextColor(if (has) goldHi else if (on) ivory else Color.argb(150, 244, 238, 226))
+                    tv.background = if (has) ringBg(12f) else null
+                    return
+                }
                 tv.setTextColor(if (has) (if (premium) goldHi else Color.BLACK) else if (on) (if (premium) gold else accent) else (if (premium) Color.argb(150, 244, 238, 226) else mutedColor))
                 tv.background = if (has) ringBg(18f) else if (on && premium) GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE; cornerRadius = dpf(18f)
@@ -339,7 +446,7 @@ class SettingsActivity : AppCompatActivity() {
                 paint(has)
             }
             tv.setOnClickListener { list.getChildAt(0)?.requestFocus() }
-            tabBar.addView(tv, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
+            tabBar.addView(tv, if (premium) LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) } else LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
         }
     }
 
