@@ -29,7 +29,7 @@ class PayActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        accent = Themes.accentColor(prefs.accent)
+        accent = if (Gold.on(prefs)) Gold.GOLD else Themes.accentColor(prefs.accent)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -123,12 +123,13 @@ class PayActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(dp(8), dp(10), dp(8), dp(10))
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#0E1830"))
-                    setStroke(dp(1), Color.parseColor("#2A3A63"))
+                    cornerRadius = dp(14).toFloat()
+                    if (Gold.on(prefs)) { setColor(Color.parseColor("#0B0907")); setStroke(dp(1), (Gold.GOLD and 0x00FFFFFF) or 0x66000000) }
+                    else { setColor(Color.parseColor("#0E1830")); setStroke(dp(1), Color.parseColor("#2A3A63")) }
                 }
             }
             card.addView(TextView(this).apply {
-                text = m.optString("label"); textSize = 20f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+                text = m.optString("label"); textSize = 20f; Gold.title(prefs, context, this)
                 gravity = Gravity.CENTER
             })
             // How-to line ABOVE the code. Zelle gets a default, because scanning its code with the phone

@@ -34,10 +34,14 @@ class HealthActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var body: LinearLayout
     private var accent = Color.parseColor("#22D3EE")
-    private val good = Color.parseColor("#4ADE80")
-    private val warn = Color.parseColor("#FACC15")
-    private val bad = Color.parseColor("#F87171")
+    // Premium look: status colors stay inside the gold palette (gold = fine, amber = watch, gold-red = fix). High contrast keeps the plain colors.
+    private val good: Int get() = if (Gold.on(prefs)) Gold.GOLD_HI else Color.parseColor("#4ADE80")
+    private val warn: Int get() = if (Gold.on(prefs)) Color.parseColor("#E39B4A") else Color.parseColor("#FACC15")
+    private val bad: Int get() = if (Gold.on(prefs)) Color.parseColor("#C8503A") else Color.parseColor("#F87171")
+    private val white: Int get() = if (Gold.on(prefs)) Gold.IVORY else Color.WHITE
     private var testing = false
+    private var showDetails = false
+    private var detailsBtn: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -45,7 +49,7 @@ class HealthActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        accent = Themes.accentColor(prefs.accent)
+        accent = if (Gold.on(prefs)) Gold.GOLD else Themes.accentColor(prefs.accent)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -70,7 +74,11 @@ class HealthActivity : AppCompatActivity() {
         val b1 = button("Test my connection") { runSpeedTest() }
         bar.addView(b1, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(0, 0, dp(10), 0) })
         bar.addView(button("Free up memory") { freeMemory() }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(0, 0, dp(10), 0) })
-        bar.addView(button("Refresh") { render() }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(0, 0, dp(10), 0) })
+        if (Gold.on(prefs)) {
+            val d = button("Details") { showDetails = !showDetails; detailsBtn?.text = if (showDetails) "Hide details" else "Details"; render() }
+            detailsBtn = d
+            bar.addView(d, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(0, 0, dp(10), 0) })
+        } else bar.addView(button("Refresh") { render() }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(0, 0, dp(10), 0) })
         bar.addView(button("Done") { finish() }, LinearLayout.LayoutParams(0, dp(52), 1f))
         root.addView(bar)
         setContentView(root)
@@ -85,11 +93,7 @@ class HealthActivity : AppCompatActivity() {
 
     // ---------- small view helpers ----------
 
-    private fun bg(focused: Boolean) = GradientDrawable().apply {
-        cornerRadius = dp(12).toFloat()
-        if (focused) { setColor(accent); setStroke(dp(3), Color.WHITE) }
-        else { setColor(Color.parseColor("#14203D")); setStroke(dp(1), Color.parseColor("#2A3A63")) }
-    }
+    private fun bg(focused: Boolean) = Gold.button(prefs, ::dp, accent, Color.parseColor("#14203D"), Color.parseColor("#2A3A63"), focused)
 
     private fun button(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
@@ -156,7 +160,20 @@ class HealthActivity : AppCompatActivity() {
     } catch (e: Exception) { 0 }
 
     private fun render() {
+        if (Gold.on(prefs)) { renderGold(); return }
         body.removeAllViews()
+        val advice = buildDetails()
+        section("What this means")
+        addAdvice(advice)
+    }
+
+    private fun addAdvice(advice: ArrayList<Pair<Int, String>>) {
+        if (advice.isEmpty()) advice += good to "Nothing looks wrong. If videos still freeze, run the connection test. If only one channel freezes, the problem is that channel."
+        advice.forEach { note(it.second, it.first) }
+    }
+
+    /** The plain rows (Wi-Fi, speed, stick, backgrounds, about). Returns the advice lines. */
+    private fun buildDetails(): ArrayList<Pair<Int, String>> {
         val advice = ArrayList<Pair<Int, String>>()
 
         // Wi-Fi
@@ -186,7 +203,7 @@ class HealthActivity : AppCompatActivity() {
             row("Signal", "$label  ($rssi dBm)", if (weakSignal) bad else if (fairSignal) warn else good)
             val band = if (freq in 2400..2500) "2.4 GHz" else if (freq >= 5925) "6 GHz (Wi-Fi 6E)" else if (freq >= 4900) "5 GHz" else "?"
             row("Band", band, if (band == "2.4 GHz") warn else good)
-            row("Link speed", "$link Mbps  (the radio's top speed, not your real speed)", Color.WHITE)
+            row("Link speed", "$link Mbps  (the radio's top speed, not your real speed)", white)
             if (weakSignal) advice += bad to "Weak Wi-Fi signal. Move the router closer to this TV, or use a wired connection."
             else if (fairSignal) advice += warn to "Fair Wi-Fi signal. Streaming may stutter at busy times. Closer to the router is better."
             if (band == "2.4 GHz") advice += warn to "On the 2.4 GHz band. 5 GHz is usually faster and clearer for streaming, if the router has it."
@@ -200,7 +217,7 @@ class HealthActivity : AppCompatActivity() {
             val ago = ((System.currentTimeMillis() - prefs.lastSpeedAt) / 60000L).toInt()
             val when_ = if (ago < 1) "just now" else if (ago < 120) "$ago min ago" else "${ago / 60} h ago"
             row("Last test ($when_)", prefs.lastSpeed, if (mbps in 0f..9.99f) bad else if (mbps in 10f..24.99f) warn else good)
-        } else row("Last test", "Not run yet. Press Test my connection.", Color.WHITE)
+        } else row("Last test", "Not run yet. Press Test my connection.", white)
         if (!testing && mbps >= 0f) {
             if (mbps < 10f) advice += bad to (if (weakSignal || fairSignal) "Slow internet and a weak signal. Distance from the router is the likely cause." else "Slow internet with a strong signal. That points at the router or the internet plan, not the stick.")
             else if (mbps < 25f) advice += warn to "Enough for HD. 4K would be tight."
@@ -222,16 +239,16 @@ class HealthActivity : AppCompatActivity() {
         val thName = listOf("Normal (no heat warning)", "Warm", "Hot", "Very hot", "Critical", "Emergency", "Shutting down").getOrElse(th) { "Hot" }
         row("Heat", thName, if (th >= 2) bad else if (th == 1) warn else good)
         val upMin = (SystemClock.elapsedRealtime() / 60000L).toInt()
-        row("On for", if (upMin < 120) "$upMin min" else "${upMin / 60} h ${upMin % 60} min", Color.WHITE)
+        row("On for", if (upMin < 120) "$upMin min" else "${upMin / 60} h ${upMin % 60} min", white)
         val restarts = prefs.restartsSince(System.currentTimeMillis() - 7L * 24 * 3600 * 1000)
-        row("Restarts this week", "$restarts", if (restarts >= 3) bad else Color.WHITE)
+        row("Restarts this week", "$restarts", if (restarts >= 3) bad else white)
         if (pct < 15) advice += bad to "Low memory. Press Free up memory, or restart the stick."
         if (th >= 2) advice += bad to "The stick is hot. Give it air: an HDMI extender helps, and keep it away from the back of the TV."
         if (restarts >= 3) advice += bad to "It restarted $restarts times this week. Use the wall adapter that came with it, not the TV's USB port."
 
         section("Backgrounds on this stick")
         val measured = Themes.wallpapersFor(false).mapNotNull { k -> prefs.bgSpeed(k)?.let { k to it } }
-        if (measured.isEmpty()) note("Not measured yet. Each moving background is measured the first time it shows.", Color.WHITE)
+        if (measured.isEmpty()) note("Not measured yet. Each moving background is measured the first time it shows.", white)
         else measured.forEach { (k, v) ->
             row(Themes.wallpaperName(k), "${v.first}  (typical frame ${v.second} ms)", when (v.first) { "smooth" -> good; "ok" -> warn; else -> bad })
         }
@@ -239,19 +256,100 @@ class HealthActivity : AppCompatActivity() {
 
         section("About this stick")
         val prof = DeviceProfile.detect(this)
-        row("Maker and model", "${Build.MANUFACTURER} ${Build.MODEL}", Color.WHITE)
+        row("Maker and model", "${Build.MANUFACTURER} ${Build.MODEL}", white)
         row("In my model list", if (prof.source == "table") "Yes: ${prof.name}" else "No. Settings chosen from its memory instead", if (prof.source == "table") good else warn)
-        row("Platform", if (prof.platform == "fireos") "Fire OS (Amazon)" else "Google TV / Android TV", Color.WHITE)
-        row("Android", "${Build.VERSION.RELEASE}  (API ${Build.VERSION.SDK_INT})", Color.WHITE)
-        row("Memory", "${prof.measuredRamGb} GB measured", Color.WHITE)
+        row("Platform", if (prof.platform == "fireos") "Fire OS (Amazon)" else "Google TV / Android TV", white)
+        row("Android", "${Build.VERSION.RELEASE}  (API ${Build.VERSION.SDK_INT})", white)
+        row("Memory", "${prof.measuredRamGb} GB measured", white)
         val liteNow = Themes.liteFor(this, prefs.animations)
-        row("Animations", Themes.animationsName(prefs.animations) + if (prefs.animations == "auto") (if (liteNow) " → lighter for this stick" else " → full for this stick") else "", Color.WHITE)
-        row("App store", if (prof.platform == "fireos") "Amazon Appstore" else "Google Play", Color.WHITE)
-        row("Galaxy Media", "v" + packageManager.getPackageInfo(packageName, 0).versionName, Color.WHITE)
+        row("Animations", Themes.animationsName(prefs.animations) + if (prefs.animations == "auto") (if (liteNow) " → lighter for this stick" else " → full for this stick") else "", white)
+        row("App store", if (prof.platform == "fireos") "Amazon Appstore" else "Google Play", white)
+        row("Galaxy Media", "v" + packageManager.getPackageInfo(packageName, 0).versionName, white)
+        return advice
+    }
 
-        section("What this means")
-        if (advice.isEmpty()) advice += good to "Nothing looks wrong. If videos still freeze, run the connection test. If only one channel freezes, the problem is that channel."
-        advice.forEach { note(it.second, it.first) }
+    // ---------- v0.14 gold layout: one verdict, six cards, details on request ----------
+
+    private class Card(val label: String, val value: String, val detail: String, val color: Int)
+
+    private fun gcard(c: Card): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = GradientDrawable().apply { setColor(Color.parseColor("#0B0907")); setStroke(dp(1), (Gold.GOLD and 0x00FFFFFF) or 0x59000000); cornerRadius = dp(8).toFloat() }
+        }
+        box.addView(TextView(this).apply { text = c.label; textSize = 13f; setTextColor(Gold.GOLD); typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.16f })
+        box.addView(TextView(this).apply { text = c.value; textSize = 26f; setTextColor(c.color); typeface = Gold.serif(context); setPadding(0, dp(4), 0, dp(2)) })
+        box.addView(TextView(this).apply { text = c.detail; textSize = 15f; setTextColor(Gold.MUTED) })
+        return box
+    }
+
+    private fun renderGold() {
+        body.removeAllViews()
+        val ivory = Gold.IVORY
+        val cards = ArrayList<Card>()
+
+        val w = wifi()
+        cards += if (w == null) when (transport()) {
+            "ethernet" -> Card("Wi-Fi", "Cable", "Connected by cable", good)
+            "none" -> Card("Wi-Fi", "Offline", "No connection", bad)
+            else -> Card("Wi-Fi", "Connected", "Details hidden by this stick", good)
+        } else {
+            val (rssi, freq, link) = w
+            val label = when { rssi >= -55 -> "Excellent"; rssi >= -67 -> "Good"; rssi >= -75 -> "Fair"; else -> "Weak" }
+            val band = if (freq in 2400..2500) "2.4 GHz" else if (freq >= 5925) "6 GHz" else if (freq >= 4900) "5 GHz" else ""
+            Card("Wi-Fi", label, (if (band.isNotEmpty()) "$band, " else "") + "$link Mbps link", if (rssi < -75) bad else if (rssi < -67 || band == "2.4 GHz") warn else good)
+        }
+
+        val mbps = prefs.lastSpeedMbps
+        cards += if (testing) Card("Internet", "Testing…", "About 20 seconds", warn)
+        else if (prefs.lastSpeedAt > 0L && mbps >= 0f) {
+            val ago = ((System.currentTimeMillis() - prefs.lastSpeedAt) / 60000L).toInt()
+            Card("Internet", String.format(Locale.US, "%.0f Mbps", mbps), if (ago < 1) "Tested just now" else if (ago < 120) "Tested $ago min ago" else "Tested ${ago / 60} h ago", if (mbps < 10f) bad else if (mbps < 25f) warn else good)
+        } else Card("Internet", "Not tested", "Press Test my connection", ivory)
+
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val totalMb = (mi.totalMem / 1048576L).toInt()
+        val freeMb = (mi.availMem / 1048576L).toInt()
+        val pct = if (totalMb > 0) freeMb * 100 / totalMb else 100
+        cards += Card("Memory", if (pct < 15) "Low" else if (pct < 25) "Getting low" else "Plenty free", "$freeMb MB of $totalMb MB", if (pct < 15) bad else if (pct < 25) warn else good)
+
+        val storageMb = (StatFs(Environment.getDataDirectory().path).availableBytes / 1048576L).toInt()
+        cards += Card("Storage", if (storageMb < 500) "Almost full" else if (storageMb < 1000) "Getting full" else "Plenty free", "$storageMb MB free", if (storageMb < 500) bad else if (storageMb < 1000) warn else good)
+
+        val th = thermal()
+        cards += Card("Heat", if (th >= 2) "Hot" else if (th == 1) "Warm" else "Cool", if (th >= 1) "The stick needs air" else "No heat warning", if (th >= 2) bad else if (th == 1) warn else good)
+
+        val restarts = prefs.restartsSince(System.currentTimeMillis() - 7L * 24 * 3600 * 1000)
+        val upMin = (SystemClock.elapsedRealtime() / 60000L).toInt()
+        cards += Card("Restarts", if (restarts >= 3) "Too many" else "Steady", "$restarts this week, on for " + (if (upMin < 120) "$upMin min" else "${upMin / 60} h"), if (restarts >= 3) bad else good)
+
+        val bads = cards.count { it.color == bad }
+        val warns = cards.count { it.color == warn }
+        body.addView(TextView(this).apply {
+            text = if (bads > 0) "Needs attention" else if (warns > 0) "Mostly good" else "Running well"
+            textSize = 34f; setTextColor(ivory); typeface = Gold.serif(context); setPadding(0, dp(4), 0, 0)
+        })
+        body.addView(TextView(this).apply {
+            text = if (bads > 0) "Something is slowing this stick down. See below." else if (warns > 0) "A few things to keep an eye on." else "Nothing looks wrong."
+            textSize = 16f; setTextColor(Gold.MUTED); setPadding(0, dp(2), 0, dp(14))
+        })
+        for (rowCards in cards.chunked(3)) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowCards.forEachIndexed { i, c -> r.addView(gcard(c), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, if (i < rowCards.size - 1) dp(12) else 0, dp(12)) }) }
+            body.addView(r)
+        }
+
+        // Details run into a scratch box so the advice can be shown first.
+        val saved = body
+        val scratch = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body = scratch
+        val advice = buildDetails()
+        body = saved
+        body.addView(TextView(this).apply { text = "What this means"; textSize = 13f; setTextColor(Gold.GOLD); typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.16f; setPadding(0, dp(6), 0, dp(2)) })
+        addAdvice(advice)
+        if (showDetails) body.addView(scratch)
     }
 
     // ---------- actions ----------
