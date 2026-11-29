@@ -9,6 +9,12 @@
         <item name="alertDialogTheme">@style/GalaxyDialog.Compat</item>
     </style>
 
+    <!-- v0.14.12: see-through Settings, the home screen shows behind the panels -->
+    <style name="Theme.GalaxyTV.Glass" parent="Theme.GalaxyTV">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
     <style name="GalaxyDialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_bg</item>
         <item name="android:colorBackground">#0B0907</item>
@@ -24,6 +30,7 @@
         <item name="android:textColor">#F4EEE2</item>
         <item name="android:fontFamily">serif</item>
         <item name="android:backgroundDimAmount">0.7</item>
+        <item name="android:listSelector">@drawable/gold_select</item>
     </style>
 
     <style name="GalaxyDialog.Compat" parent="Theme.AppCompat.Dialog.Alert">

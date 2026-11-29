@@ -43,6 +43,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
+            android:theme="@style/Theme.GalaxyTV.Glass"
             android:screenOrientation="landscape" />
 
         <activity
