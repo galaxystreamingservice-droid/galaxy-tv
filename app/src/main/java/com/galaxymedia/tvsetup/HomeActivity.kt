@@ -1559,23 +1559,94 @@ class HomeActivity : AppCompatActivity() {
         SystemSettings.open(this, SystemSettings.Target.MAIN, null, hint)
     }
 
+    private fun menuItems() = arrayOf("All apps", "Stick health", "Pay / Renew", if (DeviceProfile.detect(this).platform == "fireos") "Fire TV settings" else "TV settings", "Settings", "Setup & updates", "Help: fix it", "Contact")
+
+    private fun menuAction(which: Int) {
+        when (which) {
+            0 -> startActivity(Intent(this, AllAppsActivity::class.java))
+            1 -> startActivity(Intent(this, HealthActivity::class.java))
+            2 -> openPay()
+            3 -> openFireSettings()
+            4 -> startActivity(Intent(this, SettingsActivity::class.java))
+            5 -> openSetup()
+            6 -> startActivity(Intent(this, HelpActivity::class.java))
+            else -> openContact()
+        }
+    }
+
     private fun showMenu() {
+        if (!prefs.highContrast) { showGoldMenu(); return }
         AlertDialog.Builder(this)
             .setTitle("Galaxy Media")
-            .setItems(arrayOf("All apps", "Stick health", "Pay / Renew", if (DeviceProfile.detect(this).platform == "fireos") "Fire TV settings" else "TV settings", "Settings", "Setup & updates", "Help: fix it", "Contact")) { _, which ->
-                when (which) {
-                    0 -> startActivity(Intent(this, AllAppsActivity::class.java))
-                    1 -> startActivity(Intent(this, HealthActivity::class.java))
-                    2 -> openPay()
-                    3 -> openFireSettings()
-                    4 -> startActivity(Intent(this, SettingsActivity::class.java))
-                    5 -> openSetup()
-                    6 -> startActivity(Intent(this, HelpActivity::class.java))
-                    else -> openContact()
-                }
-            }
+            .setItems(menuItems()) { _, which -> menuAction(which) }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    /** Gold look: a dark panel with a thin gold line, two columns of serif rows, a gold frame on the selected row. */
+    private fun showGoldMenu() {
+        val goldC = android.graphics.Color.parseColor("#D6B87A")
+        val goldHiC = android.graphics.Color.parseColor("#F0DAA8")
+        val ivoryC = android.graphics.Color.parseColor("#F4EEE2")
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(30), dp(24), dp(30), dp(22))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#F00B0907")); cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), (goldC and 0x00FFFFFF) or 0x73000000)
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = "Galaxy Media"; textSize = 13f; setTextColor(goldC); typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.18f
+        })
+        panel.addView(TextView(this).apply {
+            text = "Menu"; textSize = 30f; setTextColor(ivoryC); typeface = Gold.serif(context); setPadding(0, dp(2), 0, dp(14))
+        })
+        fun rowBg(focused: Boolean) = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(android.graphics.Color.parseColor(if (focused) "#1A150D" else "#0B0907"))
+            setStroke(dp(if (focused) 3 else 1), if (focused) goldHiC else ((goldC and 0x00FFFFFF) or 0x4D000000))
+        }
+        fun row(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 22f; setTextColor(ivoryC); typeface = Gold.serif(context)
+            setPadding(dp(20), dp(13), dp(20), dp(13))
+            isFocusable = true; isClickable = true
+            background = rowBg(false)
+            setOnFocusChangeListener { v, has -> v.background = rowBg(has); (v as TextView).setTextColor(if (has) goldHiC else ivoryC) }
+            setOnClickListener { dlg.dismiss(); onClick() }
+        }
+        val names = menuItems()
+        val cols = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        names.forEachIndexed { i, n ->
+            val r = row(n) { menuAction(i) }
+            (if (i < 4) left else right).addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+        cols.addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        cols.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(cols)
+        val close = TextView(this).apply {
+            text = "Close"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(goldC)
+            typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.14f
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            isFocusable = true; isClickable = true
+            background = rowBg(false)
+            setOnFocusChangeListener { v, has -> v.background = rowBg(has); (v as TextView).setTextColor(if (has) goldHiC else goldC) }
+            setOnClickListener { dlg.dismiss() }
+        }
+        panel.addView(close, LinearLayout.LayoutParams(dp(180), -2).apply { topMargin = dp(4); gravity = Gravity.END })
+        dlg.setContentView(panel)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setLayout(dp(820), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.7f)
+        }
+        dlg.show()
+        left.getChildAt(0)?.requestFocus()
     }
 
     private fun askName() {
