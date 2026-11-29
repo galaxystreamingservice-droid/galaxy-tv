@@ -27,10 +27,10 @@ class TipsActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private var accent = Color.parseColor("#22D3EE")
-    private val bg = Color.parseColor("#060A16")
-    private val card = Color.parseColor("#141B3A")
-    private val textColor = Color.parseColor("#EAF6FF")
-    private val muted = Color.parseColor("#9FB8C8")
+    private var bg = Color.parseColor("#060A16")
+    private var card = Color.parseColor("#141B3A")
+    private var textColor = Color.parseColor("#EAF6FF")
+    private var muted = Color.parseColor("#9FB8C8")
     private lateinit var list: LinearLayout
     private lateinit var intro: TextView
 
@@ -48,12 +48,13 @@ class TipsActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         accent = Themes.accentColor(prefs.accent)
+        if (Gold.on(prefs)) { bg = Gold.BG; card = Color.parseColor("#0B0907"); textColor = Gold.IVORY; muted = Gold.MUTED; accent = Gold.GOLD }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(56), dp(32), dp(56), dp(32))
         }
         body.addView(TextView(this).apply {
-            text = "How-to videos"; textSize = 32f * prefs.textScale; setTextColor(textColor); setTypeface(null, Typeface.BOLD)
+            text = "How-to videos"; textSize = 32f * prefs.textScale; setTextColor(textColor); if (Gold.on(prefs)) typeface = Gold.serif(this@TipsActivity) else setTypeface(null, Typeface.BOLD)
         })
         intro = TextView(this).apply {
             text = "Loading…"; textSize = 18f * prefs.textScale; setTextColor(muted); setPadding(0, dp(6), 0, dp(16))
@@ -111,7 +112,7 @@ class TipsActivity : Activity() {
         }
         if (title == FIX_IT) {
             t.addView(TextView(this).apply {
-                text = "🛠\nPress OK"; textSize = 26f * prefs.textScale; setTextColor(accent); gravity = Gravity.CENTER
+                text = if (Gold.on(prefs)) "Press OK" else "🛠\nPress OK"; textSize = 26f * prefs.textScale; setTextColor(accent); gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(dp(162), dp(162)))
         } else if (url.isNotBlank()) {
             val qr = qr(url, dp(150))
@@ -124,7 +125,7 @@ class TipsActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(162), dp(162)))
         }
         t.addView(TextView(this).apply {
-            text = title; textSize = 20f * prefs.textScale; setTextColor(textColor); setTypeface(null, Typeface.BOLD)
+            text = title; textSize = 20f * prefs.textScale; setTextColor(textColor); if (Gold.on(prefs)) typeface = Gold.serif(this@TipsActivity) else setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         if (note.isNotBlank()) t.addView(TextView(this).apply {
@@ -136,7 +137,7 @@ class TipsActivity : Activity() {
     private fun box(focused: Boolean) = GradientDrawable().apply {
         cornerRadius = dp(16).toFloat()
         setColor(card)
-        setStroke(dp(if (focused) 4 else 1), if (focused) accent else Color.parseColor("#2A3560"))
+        setStroke(dp(if (focused) 4 else 1), if (focused) accent else (if (Gold.on(prefs)) ((Gold.GOLD and 0x00FFFFFF) or 0x66000000) else Color.parseColor("#2A3560")))
     }
 
     private fun qr(content: String, size: Int): Bitmap? = try {

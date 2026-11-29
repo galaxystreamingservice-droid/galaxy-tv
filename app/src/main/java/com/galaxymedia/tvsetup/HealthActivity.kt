@@ -34,9 +34,11 @@ class HealthActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var body: LinearLayout
     private var accent = Color.parseColor("#22D3EE")
-    private val good = Color.parseColor("#4ADE80")
-    private val warn = Color.parseColor("#FACC15")
-    private val bad = Color.parseColor("#F87171")
+    // Premium look: status colors stay inside the gold palette (gold = fine, amber = watch, gold-red = fix). High contrast keeps the plain colors.
+    private val good: Int get() = if (Gold.on(prefs)) Gold.GOLD_HI else Color.parseColor("#4ADE80")
+    private val warn: Int get() = if (Gold.on(prefs)) Color.parseColor("#E39B4A") else Color.parseColor("#FACC15")
+    private val bad: Int get() = if (Gold.on(prefs)) Color.parseColor("#C8503A") else Color.parseColor("#F87171")
+    private val white: Int get() = if (Gold.on(prefs)) Gold.IVORY else Color.WHITE
     private var testing = false
     private val handler = Handler(Looper.getMainLooper())
 
@@ -45,7 +47,7 @@ class HealthActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        accent = Themes.accentColor(prefs.accent)
+        accent = if (Gold.on(prefs)) Gold.GOLD else Themes.accentColor(prefs.accent)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -85,11 +87,7 @@ class HealthActivity : AppCompatActivity() {
 
     // ---------- small view helpers ----------
 
-    private fun bg(focused: Boolean) = GradientDrawable().apply {
-        cornerRadius = dp(12).toFloat()
-        if (focused) { setColor(accent); setStroke(dp(3), Color.WHITE) }
-        else { setColor(Color.parseColor("#14203D")); setStroke(dp(1), Color.parseColor("#2A3A63")) }
-    }
+    private fun bg(focused: Boolean) = Gold.button(prefs, ::dp, accent, Color.parseColor("#14203D"), Color.parseColor("#2A3A63"), focused)
 
     private fun button(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
@@ -186,7 +184,7 @@ class HealthActivity : AppCompatActivity() {
             row("Signal", "$label  ($rssi dBm)", if (weakSignal) bad else if (fairSignal) warn else good)
             val band = if (freq in 2400..2500) "2.4 GHz" else if (freq >= 5925) "6 GHz (Wi-Fi 6E)" else if (freq >= 4900) "5 GHz" else "?"
             row("Band", band, if (band == "2.4 GHz") warn else good)
-            row("Link speed", "$link Mbps  (the radio's top speed, not your real speed)", Color.WHITE)
+            row("Link speed", "$link Mbps  (the radio's top speed, not your real speed)", white)
             if (weakSignal) advice += bad to "Weak Wi-Fi signal. Move the router closer to this TV, or use a wired connection."
             else if (fairSignal) advice += warn to "Fair Wi-Fi signal. Streaming may stutter at busy times. Closer to the router is better."
             if (band == "2.4 GHz") advice += warn to "On the 2.4 GHz band. 5 GHz is usually faster and clearer for streaming, if the router has it."
@@ -200,7 +198,7 @@ class HealthActivity : AppCompatActivity() {
             val ago = ((System.currentTimeMillis() - prefs.lastSpeedAt) / 60000L).toInt()
             val when_ = if (ago < 1) "just now" else if (ago < 120) "$ago min ago" else "${ago / 60} h ago"
             row("Last test ($when_)", prefs.lastSpeed, if (mbps in 0f..9.99f) bad else if (mbps in 10f..24.99f) warn else good)
-        } else row("Last test", "Not run yet. Press Test my connection.", Color.WHITE)
+        } else row("Last test", "Not run yet. Press Test my connection.", white)
         if (!testing && mbps >= 0f) {
             if (mbps < 10f) advice += bad to (if (weakSignal || fairSignal) "Slow internet and a weak signal. Distance from the router is the likely cause." else "Slow internet with a strong signal. That points at the router or the internet plan, not the stick.")
             else if (mbps < 25f) advice += warn to "Enough for HD. 4K would be tight."
@@ -222,16 +220,16 @@ class HealthActivity : AppCompatActivity() {
         val thName = listOf("Normal (no heat warning)", "Warm", "Hot", "Very hot", "Critical", "Emergency", "Shutting down").getOrElse(th) { "Hot" }
         row("Heat", thName, if (th >= 2) bad else if (th == 1) warn else good)
         val upMin = (SystemClock.elapsedRealtime() / 60000L).toInt()
-        row("On for", if (upMin < 120) "$upMin min" else "${upMin / 60} h ${upMin % 60} min", Color.WHITE)
+        row("On for", if (upMin < 120) "$upMin min" else "${upMin / 60} h ${upMin % 60} min", white)
         val restarts = prefs.restartsSince(System.currentTimeMillis() - 7L * 24 * 3600 * 1000)
-        row("Restarts this week", "$restarts", if (restarts >= 3) bad else Color.WHITE)
+        row("Restarts this week", "$restarts", if (restarts >= 3) bad else white)
         if (pct < 15) advice += bad to "Low memory. Press Free up memory, or restart the stick."
         if (th >= 2) advice += bad to "The stick is hot. Give it air: an HDMI extender helps, and keep it away from the back of the TV."
         if (restarts >= 3) advice += bad to "It restarted $restarts times this week. Use the wall adapter that came with it, not the TV's USB port."
 
         section("Backgrounds on this stick")
         val measured = Themes.wallpapersFor(false).mapNotNull { k -> prefs.bgSpeed(k)?.let { k to it } }
-        if (measured.isEmpty()) note("Not measured yet. Each moving background is measured the first time it shows.", Color.WHITE)
+        if (measured.isEmpty()) note("Not measured yet. Each moving background is measured the first time it shows.", white)
         else measured.forEach { (k, v) ->
             row(Themes.wallpaperName(k), "${v.first}  (typical frame ${v.second} ms)", when (v.first) { "smooth" -> good; "ok" -> warn; else -> bad })
         }
@@ -239,15 +237,15 @@ class HealthActivity : AppCompatActivity() {
 
         section("About this stick")
         val prof = DeviceProfile.detect(this)
-        row("Maker and model", "${Build.MANUFACTURER} ${Build.MODEL}", Color.WHITE)
+        row("Maker and model", "${Build.MANUFACTURER} ${Build.MODEL}", white)
         row("In my model list", if (prof.source == "table") "Yes: ${prof.name}" else "No. Settings chosen from its memory instead", if (prof.source == "table") good else warn)
-        row("Platform", if (prof.platform == "fireos") "Fire OS (Amazon)" else "Google TV / Android TV", Color.WHITE)
-        row("Android", "${Build.VERSION.RELEASE}  (API ${Build.VERSION.SDK_INT})", Color.WHITE)
-        row("Memory", "${prof.measuredRamGb} GB measured", Color.WHITE)
+        row("Platform", if (prof.platform == "fireos") "Fire OS (Amazon)" else "Google TV / Android TV", white)
+        row("Android", "${Build.VERSION.RELEASE}  (API ${Build.VERSION.SDK_INT})", white)
+        row("Memory", "${prof.measuredRamGb} GB measured", white)
         val liteNow = Themes.liteFor(this, prefs.animations)
-        row("Animations", Themes.animationsName(prefs.animations) + if (prefs.animations == "auto") (if (liteNow) " → lighter for this stick" else " → full for this stick") else "", Color.WHITE)
-        row("App store", if (prof.platform == "fireos") "Amazon Appstore" else "Google Play", Color.WHITE)
-        row("Galaxy Media", "v" + packageManager.getPackageInfo(packageName, 0).versionName, Color.WHITE)
+        row("Animations", Themes.animationsName(prefs.animations) + if (prefs.animations == "auto") (if (liteNow) " → lighter for this stick" else " → full for this stick") else "", white)
+        row("App store", if (prof.platform == "fireos") "Amazon Appstore" else "Google Play", white)
+        row("Galaxy Media", "v" + packageManager.getPackageInfo(packageName, 0).versionName, white)
 
         section("What this means")
         if (advice.isEmpty()) advice += good to "Nothing looks wrong. If videos still freeze, run the connection test. If only one channel freezes, the problem is that channel."
