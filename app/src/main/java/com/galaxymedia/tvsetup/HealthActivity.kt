@@ -45,7 +45,7 @@ class HealthActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        accent = Themes.accentColor(prefs.accent)
+        accent = if (Gold.on(prefs)) Gold.GOLD else Themes.accentColor(prefs.accent)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -85,11 +85,7 @@ class HealthActivity : AppCompatActivity() {
 
     // ---------- small view helpers ----------
 
-    private fun bg(focused: Boolean) = GradientDrawable().apply {
-        cornerRadius = dp(12).toFloat()
-        if (focused) { setColor(accent); setStroke(dp(3), Color.WHITE) }
-        else { setColor(Color.parseColor("#14203D")); setStroke(dp(1), Color.parseColor("#2A3A63")) }
-    }
+    private fun bg(focused: Boolean) = Gold.button(prefs, ::dp, accent, Color.parseColor("#14203D"), Color.parseColor("#2A3A63"), focused)
 
     private fun button(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label

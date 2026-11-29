@@ -206,8 +206,11 @@ class SettingsActivity : AppCompatActivity() {
         val out = mutableListOf<Row>()
         out += Row("Your name", prefs.userName.ifBlank { "Not set" }, false) { askName() }
         out += Row("Contact", "Message Galaxy Media", false) { startActivity(android.content.Intent(this, ContactActivity::class.java)) }
-        val accIdx = out.size
-        out += Row("Highlight color", Themes.accentName(prefs.accent), false) { pickAccent(accIdx) }
+        // The premium look uses one gold highlight, so the color choice only shows in the plain (high contrast) look.
+        if (!premium) {
+            val accIdx = out.size
+            out += Row("Highlight color", Themes.accentName(prefs.accent), false) { pickAccent(accIdx) }
+        }
         out += Row("Sports scores", sportsName(prefs.sports), true) {
             prefs.sports = Themes.next(sportsModes, prefs.sports)
         }
