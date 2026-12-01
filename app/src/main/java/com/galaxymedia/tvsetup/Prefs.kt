@@ -247,6 +247,11 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("boardSeenAt", 0L)
         set(v) = sp.edit().putLong("boardSeenAt", v).apply()
 
+    /** The one-time "Help is up here" card on Home. */
+    var helpCardSeen: Boolean
+        get() = sp.getBoolean("helpCardSeen", false)
+        set(v) = sp.edit().putBoolean("helpCardSeen", v).apply()
+
     var boardNoteDone: String
         get() = sp.getString("boardNoteDone", "") ?: ""
         set(v) = sp.edit().putString("boardNoteDone", v).apply()
