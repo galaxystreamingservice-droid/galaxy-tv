@@ -56,6 +56,16 @@ object SetupCodes {
         PaymentResult(null, true)
     }
 
+    /** The "_suggest" entry of the codes file: a web form link (a string, or {"url": "..."}). Blocking; null when none. */
+    fun suggestUrl(): String? = try {
+        val conn = (URL(CODES_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "galaxy-media")
+        }
+        val o = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        val v = o.opt("_suggest")
+        (if (v is JSONObject) v.optString("url") else (v as? String).orEmpty()).trim().takeIf { it.startsWith("http") }
+    } catch (e: Exception) { null }
+
     /** Message board entry from the shared codes file: {"id","type":"outage|note","text","until":"yyyy-MM-dd"}. */
     fun board(): PaymentResult = try {
         val conn = (URL(CODES_URL).openConnection() as HttpURLConnection).apply {

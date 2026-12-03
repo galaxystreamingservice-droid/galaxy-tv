@@ -29,12 +29,12 @@ class PayActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        accent = Themes.accentColor(prefs.accent)
+        accent = if (Gold.on(prefs)) Gold.GOLD else Themes.accentColor(prefs.accent)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Gold.page(prefs, Color.parseColor("#050816")))
-            setPadding(dp(56), dp(24), dp(56), dp(18))
+            background = Gold.bg(prefs, Color.parseColor("#050816"))
+            setPadding(dp(56), dp(if (Gold.on(prefs)) 14 else 24), dp(56), dp(14))
         }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -59,6 +59,7 @@ class PayActivity : AppCompatActivity() {
     private fun button(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 20f
+        Gold.capsButton(prefs, context, this)
         gravity = Gravity.CENTER
         setTextColor(Gold.buttonText(prefs, false))
         setPadding(dp(18), 0, dp(18), 0)
@@ -81,6 +82,7 @@ class PayActivity : AppCompatActivity() {
         })
         body.addView(TextView(this).apply {
             text = message; textSize = 20f; setTextColor(Gold.body(prefs, Color.parseColor("#9FB3C8"))); setPadding(0, dp(12), 0, 0)
+            if (Gold.on(prefs)) { typeface = Gold.serif(context); textSize = 22f }
         })
     }
 
@@ -92,10 +94,12 @@ class PayActivity : AppCompatActivity() {
         head.addView(TextView(this).apply {
             text = p.optString("title", "Renew your VPN")
             textSize = 30f; Gold.title(prefs, context, this)
+            if (Gold.on(prefs)) textSize = 28f
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val who = prefs.userName
         if (who.isNotBlank()) head.addView(TextView(this).apply {
             text = "This stick: $who"; textSize = 18f; setTextColor(accent)
+            if (Gold.on(prefs)) { typeface = Gold.caps(context); textSize = 13f; isAllCaps = true; letterSpacing = 0.14f }
         })
         body.addView(head)
 
@@ -105,10 +109,11 @@ class PayActivity : AppCompatActivity() {
             text = note
             textSize = 19f
             setTextColor(if (Gold.on(prefs)) Gold.IVORY else Color.WHITE)
-            setPadding(0, dp(6), 0, dp(8))
+            if (Gold.on(prefs)) { typeface = Gold.serif(context); textSize = 19f }
+            setPadding(0, dp(6), 0, dp(if (Gold.on(prefs)) 12 else 8))
         })
 
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(2), 0, dp(4)) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(2), 0, dp(4)); isBaselineAligned = false }
         val shown = ArrayList<JSONObject>()
         val all = p.optJSONArray("methods")
         if (all != null) for (i in 0 until all.length()) {
@@ -116,19 +121,21 @@ class PayActivity : AppCompatActivity() {
             if (!m.optString("label").contains("telegram", ignoreCase = true)) shown += m   // Telegram lives on the Contact screen
         }
         val n = shown.size
-        val qrDp = if (n >= 4) 150 else if (n == 3) 180 else 210
+        val qrDp = if (Gold.on(prefs)) (if (n >= 4) 120 else if (n == 3) 140 else 190) else if (n >= 4) 150 else if (n == 3) 180 else 210
         for (m in shown) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#0E1830"))
-                    setStroke(dp(1), Color.parseColor("#2A3A63"))
+                    cornerRadius = dp(14).toFloat()
+                    if (Gold.on(prefs)) { setColor(Color.parseColor("#0B0907")); setStroke(dp(2), (Gold.GOLD and 0x00FFFFFF) or 0xB3000000.toInt()) }
+                    else { setColor(Color.parseColor("#0E1830")); setStroke(dp(1), Color.parseColor("#2A3A63")) }
                 }
             }
             card.addView(TextView(this).apply {
-                text = m.optString("label"); textSize = 20f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+                text = m.optString("label"); textSize = 20f; Gold.title(prefs, context, this)
+                if (Gold.on(prefs)) textSize = 22f
                 gravity = Gravity.CENTER
             })
             // How-to line ABOVE the code. Zelle gets a default, because scanning its code with the phone
@@ -139,8 +146,8 @@ class PayActivity : AppCompatActivity() {
                 if (isZelle) "Don't use your phone camera. Open your bank's app, go to Zelle, tap the QR code icon, then scan this code." else ""
             }
             if (steps.isNotBlank()) card.addView(TextView(this).apply {
-                text = steps; textSize = 15f; setTextColor(if (Gold.on(prefs)) Gold.GOLD else Color.parseColor("#FFE08A")); gravity = Gravity.CENTER
-                setTypeface(null, Typeface.BOLD)
+                text = steps; textSize = 15f; setTextColor(if (Gold.on(prefs)) Gold.GOLD_HI else Color.parseColor("#FFE08A")); gravity = Gravity.CENTER
+                if (Gold.on(prefs)) { typeface = Gold.serif(context); textSize = 16f } else setTypeface(null, Typeface.BOLD)
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             val qr = m.optString("qr")
             if (qr.isNotBlank()) {
@@ -161,8 +168,9 @@ class PayActivity : AppCompatActivity() {
             val note = if (isZelle && customSteps.isBlank()) "" else m.optString("note")
             if (note.isNotBlank()) card.addView(TextView(this).apply {
                 text = note; textSize = 15f; setTextColor(Gold.body(prefs, Color.parseColor("#C9D6E8"))); gravity = Gravity.CENTER
+                if (Gold.on(prefs)) { typeface = Gold.serif(context); textSize = 16f }
             })
-            row.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), 0, dp(5), 0) })
+            row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(5), 0, dp(5), 0) })
         }
         body.addView(row)
     }

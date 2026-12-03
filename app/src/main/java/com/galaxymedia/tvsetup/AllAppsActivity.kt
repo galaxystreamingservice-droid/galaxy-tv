@@ -40,7 +40,7 @@ class AllAppsActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Gold.page(prefs, Color.parseColor("#050816")))
+            background = Gold.bg(prefs, Color.parseColor("#050816"))
             setPadding(dp(56), dp(32), dp(56), dp(24))
         }
         root.addView(TextView(this).apply {

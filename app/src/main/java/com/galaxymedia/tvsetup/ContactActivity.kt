@@ -28,7 +28,7 @@ class ContactActivity : AppCompatActivity() {
         accent = Themes.accentColor(prefs.accent)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Gold.page(prefs, Color.parseColor("#050816")))
+            background = Gold.bg(prefs, Color.parseColor("#050816"))
             setPadding(dp(56), dp(28), dp(56), dp(22))
         }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

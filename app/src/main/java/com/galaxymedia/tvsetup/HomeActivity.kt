@@ -191,6 +191,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var saverClock: TextClock
     private lateinit var noticeBox: TextView
     private lateinit var boardBox: TextView
+    private lateinit var cardBox: LinearLayout
     private var boardShowingNote: String = ""
     private lateinit var liveView: TextView
     private lateinit var seasonGreeting: TextView
@@ -589,6 +590,9 @@ class HomeActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         content.addView(boardBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        // v0.14.13: gold cards (a note from the owner, and the one-time "Help is up here" card)
+        cardBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        content.addView(cardBox, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12); gravity = Gravity.END })
 
         // Family notice from the settings file (hidden when there is none)
         noticeBox = TextView(this).apply {
@@ -764,6 +768,19 @@ class HomeActivity : AppCompatActivity() {
             isClickable = false
         }
         root.addView(nightOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        // v0.14.15: "Share an idea", bottom corner, away from the notice chips
+        run {
+            val gold = Color.parseColor("#D6B87A")
+            val idea = TextView(this).apply {
+                text = "Share an idea"; textSize = 12f * prefs.textScale; gravity = Gravity.CENTER
+                if (premium) { typeface = capsFont; isAllCaps = true; letterSpacing = 0.12f }
+                setTextColor(if (premium) gold else textColor)
+                setPadding(dp(16), dp(7), dp(16), dp(7)); isFocusable = true; isClickable = true
+                setOnClickListener { askIdea() }
+            }
+            style(idea, 16f, listOf(idea to (if (premium) gold else textColor)))
+            root.addView(idea, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(40); bottomMargin = dp(6) })
+        }
         return root
     }
 
@@ -1124,6 +1141,74 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun updateBoard() {
+        updateBoardStrip()
+        updateCards()
+    }
+
+    /** Gold card in the premium look: a note from the owner (once), or where Help lives (once). One at a time. */
+    private fun updateCards() {
+        cardBox.removeAllViews()
+        cardBox.visibility = View.GONE
+        if (!premium) return
+        if (boardShowingNote.isNotEmpty()) {
+            boardBox.visibility = View.GONE
+            val id = boardShowingNote
+            showGoldCard("A note from Galaxy Media", boardBox.text.toString(), listOf("Got it" to {
+                prefs.boardNoteDone = id; boardShowingNote = ""; updateCards()
+            }))
+        } else if (!prefs.helpCardSeen) {
+            showGoldCard("Good to know", "Need a hand? Press the Help button up here, top right. It has short videos and quick fixes for anything that acts up.", listOf(
+                "Show me" to { prefs.helpCardSeen = true; updateCards(); startActivity(Intent(this, TipsActivity::class.java)) },
+                "Got it" to { prefs.helpCardSeen = true; updateCards() }
+            ), pointUp = true)
+        }
+    }
+
+    private fun showGoldCard(label: String, text: String, buttons: List<Pair<String, () -> Unit>>, pointUp: Boolean = false) {
+        val goldC = Color.parseColor("#D6B87A")
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(26), dp(18), dp(26), dp(18))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE; cornerRadius = dpf(14f)
+                setColor(Color.parseColor("#E60B0907")); setStroke(dp(2), goldC)
+            }
+        }
+        card.addView(TextView(this).apply {
+            this.text = label; textSize = 12f; setTextColor(goldC); typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.2f
+        })
+        card.addView(TextView(this).apply {
+            this.text = text; textSize = 21f * prefs.textScale; setTextColor(Color.parseColor("#F4EEE2")); typeface = Gold.serif(context)
+            setPadding(0, dp(6), 0, dp(12)); maxWidth = dp(620)
+        })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.forEach { (name, act) ->
+            val b = TextView(this).apply {
+                this.text = name; gravity = Gravity.CENTER; textSize = 13f; typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.12f
+                setTextColor(goldC); setPadding(dp(22), dp(8), dp(22), dp(8)); isFocusable = true; isClickable = true
+                setOnClickListener { act() }
+            }
+            style(b, 10f, listOf(b to goldC))
+            row.addView(b, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
+        }
+        card.addView(row)
+        if (pointUp) {
+            // A gold arrow above the card, aimed at the Help button in the top corner
+            val arrow = object : View(this) {
+                init { setWillNotDraw(false) }
+                override fun onDraw(c: android.graphics.Canvas) {
+                    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = goldC }
+                    val w = width.toFloat(); val h = height.toFloat()
+                    c.drawPath(android.graphics.Path().apply { moveTo(w / 2, 0f); lineTo(w, h * 0.5f); lineTo(w * 0.62f, h * 0.5f); lineTo(w * 0.62f, h); lineTo(w * 0.38f, h); lineTo(w * 0.38f, h * 0.5f); lineTo(0f, h * 0.5f); close() }, p)
+                }
+            }
+            cardBox.addView(arrow, LinearLayout.LayoutParams(dp(36), dp(44)).apply { gravity = Gravity.END; marginEnd = dp(60); bottomMargin = dp(2) })
+        }
+        cardBox.addView(card, LinearLayout.LayoutParams(WRAP, WRAP))
+        cardBox.visibility = View.VISIBLE
+    }
+
+    private fun updateBoardStrip() {
         boardShowingNote = ""
         val raw = prefs.boardRaw
         val o = try { if (raw.isEmpty()) null else org.json.JSONObject(raw) } catch (e: Exception) { null }
@@ -1217,8 +1302,8 @@ class HomeActivity : AppCompatActivity() {
         syncMaintenanceStamp()
         val upHours = SystemClock.elapsedRealtime() / 3_600_000L
         if (upHours >= 48 && System.currentTimeMillis() > prefs.restartSnoozeUntil) chips += ChipSpec("Restart for best speed", accent) { askRestart(upHours) }
-        if (prefs.cleanupDue()) chips += ChipSpec("Maintenance due", accent) { openCleanup() }
-        val tipsChip = ChipSpec("How-to", mutedColor) { startActivity(Intent(this, TipsActivity::class.java)) }
+        if (prefs.cleanupDue()) chips += ChipSpec("Maintenance due", accent) { openMaintenanceHelp() }
+        val tipsChip = ChipSpec("Help", mutedColor) { startActivity(Intent(this, TipsActivity::class.java)) }
 
         // Top right: up to three passing notices (updates, maintenance...), then Contact and the gear.
         // The renewal and VPN chips live under the greeting, top left, away from the picture.
@@ -1296,7 +1381,9 @@ class HomeActivity : AppCompatActivity() {
             val tile = makeTile(a.name, icon, a.name.take(1).uppercase(), a.pkg, note) {
                 val i = packageManager.getLeanbackLaunchIntentForPackage(a.pkg)
                     ?: packageManager.getLaunchIntentForPackage(a.pkg)
-                if (i == null) Gold.toast(this, "${a.name} isn't installed yet. Open Setup & updates.", Toast.LENGTH_LONG)
+                val isTheater = a.name.contains("theater", true) || a.name.contains("theatre", true)
+                if (isTheater && android.os.Build.VERSION.SDK_INT < 26) theaterNeedsNewerStick()   // v0.14.19: crashes on Android 7 sticks (AFTMM)
+                else if (i == null) Gold.toast(this, "${a.name} isn't installed yet. Open Setup & updates.", Toast.LENGTH_LONG)
                 else if (a.name.contains("theater", true) || a.name.contains("theatre", true)) openWithCard("Now opening ${a.name}", i)
                 else startActivity(i)
             }
@@ -1518,6 +1605,11 @@ class HomeActivity : AppCompatActivity() {
         startActivity(Intent(this, MainActivity::class.java))
     }
 
+    /** The Maintenance chip: How-to opens with the monthly maintenance video highlighted. */
+    private fun openMaintenanceHelp() {
+        startActivity(Intent(this, TipsActivity::class.java).putExtra("highlight", "maintenance"))
+    }
+
     private fun openCleanup() {
         startActivity(Intent(this, CleanupActivity::class.java))
     }
@@ -1526,6 +1618,14 @@ class HomeActivity : AppCompatActivity() {
     private fun openContact() { startActivity(Intent(this, ContactActivity::class.java)) }
 
     /** A short gold card ("Now opening ...") shown for a moment before another app takes the screen. */
+    /** Galaxy Theater's current build cannot start on Android 7 sticks (it closes at once), so say so instead of letting it crash. */
+    private fun theaterNeedsNewerStick() {
+        GoldDialog.show(this, "Galaxy Theater", "Not available on this stick",
+            "This older stick (Android 7) cannot run the current Galaxy Theater. It would close the moment it opens.\n\n" +
+                "Live TV still works here through TiviMate and Galaxy 2.0. Galaxy Theater works on the newer sticks.",
+            null, listOf("Got it" to {}))
+    }
+
     private fun openWithCard(title: String, intent: Intent) {
         val d = AlertDialog.Builder(this).setTitle(title).setMessage("One moment.").setCancelable(false).create()
         d.show()
@@ -1543,15 +1643,28 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun askRestart(upHours: Long) {
-        AlertDialog.Builder(this)
-            .setTitle("Restart for best speed")
-            .setMessage("This stick has been on for ${upHours / 24} days. A restart clears memory and keeps apps smooth. Go to Fire TV Settings, My Fire TV, Restart, or unplug it for 10 seconds.")
-            .setPositiveButton("Open settings") { _, _ -> openFireSettings("Settings › My Fire TV › Restart") }
-            .setNegativeButton("Not now") { _, _ ->
-                prefs.restartSnoozeUntil = System.currentTimeMillis() + 24L * 3600 * 1000
-                rebuildChips()
+        val days = upHours / 24
+        GoldDialog.show(this, "Restart", "A restart would help",
+            "This stick has been on for $days ${if (days == 1L) "day" else "days"}. A restart clears its memory and keeps everything smooth. " +
+                "You don't have to do it right now, but the longer it waits, the slower things get.\n\nRestart now opens the Fire TV settings: choose My Fire TV, then Restart.",
+            null, listOf(
+                "Restart now" to { openFireSettings("Settings › My Fire TV › Restart") },
+                "Later" to { prefs.restartSnoozeUntil = System.currentTimeMillis() + 24L * 3600 * 1000; rebuildChips() }
+            ))
+    }
+
+    /** The "Share an idea" button: a gold card with a QR code to the suggestion form. */
+    private fun askIdea() {
+        Thread {
+            val url = SetupCodes.suggestUrl()
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                if (url != null) GoldDialog.show(this, "Share an idea", "We'd love to hear it",
+                    "Point your phone's camera at the code to tell us what you'd like to see, or what is not working. Every note is read.", url,
+                    listOf("Done" to {}))
+                else GoldDialog.show(this, "Share an idea", "Ideas open soon", "The idea form is not set up yet. For now, tell us in person or by message.", null, listOf("Done" to {}))
             }
-            .show()
+        }.start()
     }
 
     /** The stick's own settings (Wi-Fi, display, restart). Always reachable from the gear menu. */
@@ -1559,23 +1672,94 @@ class HomeActivity : AppCompatActivity() {
         SystemSettings.open(this, SystemSettings.Target.MAIN, null, hint)
     }
 
+    private fun menuItems() = arrayOf("All apps", "Stick health", "Pay / Renew", if (DeviceProfile.detect(this).platform == "fireos") "Fire TV settings" else "TV settings", "Settings", "Setup & updates", "Help: fix it", "Contact")
+
+    private fun menuAction(which: Int) {
+        when (which) {
+            0 -> startActivity(Intent(this, AllAppsActivity::class.java))
+            1 -> startActivity(Intent(this, HealthActivity::class.java))
+            2 -> openPay()
+            3 -> openFireSettings()
+            4 -> startActivity(Intent(this, SettingsActivity::class.java))
+            5 -> openSetup()
+            6 -> startActivity(Intent(this, HelpActivity::class.java))
+            else -> openContact()
+        }
+    }
+
     private fun showMenu() {
+        if (!prefs.highContrast) { showGoldMenu(); return }
         AlertDialog.Builder(this)
             .setTitle("Galaxy Media")
-            .setItems(arrayOf("All apps", "Stick health", "Pay / Renew", if (DeviceProfile.detect(this).platform == "fireos") "Fire TV settings" else "TV settings", "Settings", "Setup & updates", "Help: fix it", "Contact")) { _, which ->
-                when (which) {
-                    0 -> startActivity(Intent(this, AllAppsActivity::class.java))
-                    1 -> startActivity(Intent(this, HealthActivity::class.java))
-                    2 -> openPay()
-                    3 -> openFireSettings()
-                    4 -> startActivity(Intent(this, SettingsActivity::class.java))
-                    5 -> openSetup()
-                    6 -> startActivity(Intent(this, HelpActivity::class.java))
-                    else -> openContact()
-                }
-            }
+            .setItems(menuItems()) { _, which -> menuAction(which) }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    /** Gold look: a dark panel with a thin gold line, two columns of serif rows, a gold frame on the selected row. */
+    private fun showGoldMenu() {
+        val goldC = android.graphics.Color.parseColor("#D6B87A")
+        val goldHiC = android.graphics.Color.parseColor("#F0DAA8")
+        val ivoryC = android.graphics.Color.parseColor("#F4EEE2")
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(30), dp(24), dp(30), dp(22))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#F00B0907")); cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), (goldC and 0x00FFFFFF) or 0x73000000)
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = "Galaxy Media"; textSize = 13f; setTextColor(goldC); typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.18f
+        })
+        panel.addView(TextView(this).apply {
+            text = "Menu"; textSize = 30f; setTextColor(ivoryC); typeface = Gold.serif(context); setPadding(0, dp(2), 0, dp(14))
+        })
+        fun rowBg(focused: Boolean) = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(android.graphics.Color.parseColor(if (focused) "#1A150D" else "#0B0907"))
+            setStroke(dp(if (focused) 3 else 1), if (focused) goldHiC else ((goldC and 0x00FFFFFF) or 0x4D000000))
+        }
+        fun row(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 22f; setTextColor(ivoryC); typeface = Gold.serif(context)
+            setPadding(dp(20), dp(13), dp(20), dp(13))
+            isFocusable = true; isClickable = true
+            background = rowBg(false)
+            setOnFocusChangeListener { v, has -> v.background = rowBg(has); (v as TextView).setTextColor(if (has) goldHiC else ivoryC) }
+            setOnClickListener { dlg.dismiss(); onClick() }
+        }
+        val names = menuItems()
+        val cols = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        names.forEachIndexed { i, n ->
+            val r = row(n) { menuAction(i) }
+            (if (i < 4) left else right).addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+        cols.addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        cols.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(cols)
+        val close = TextView(this).apply {
+            text = "Close"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(goldC)
+            typeface = Gold.caps(context); isAllCaps = true; letterSpacing = 0.14f
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            isFocusable = true; isClickable = true
+            background = rowBg(false)
+            setOnFocusChangeListener { v, has -> v.background = rowBg(has); (v as TextView).setTextColor(if (has) goldHiC else goldC) }
+            setOnClickListener { dlg.dismiss() }
+        }
+        panel.addView(close, LinearLayout.LayoutParams(dp(180), -2).apply { topMargin = dp(4); gravity = Gravity.END })
+        dlg.setContentView(panel)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setLayout(dp(820), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.7f)
+        }
+        dlg.show()
+        left.getChildAt(0)?.requestFocus()
     }
 
     private fun askName() {
