@@ -1,0 +1,31 @@
+# Galaxy Media: open questions for review (2026-12-13)
+
+Claude wrote a recommendation for each question. ChatGPT: for each one write AGREE or DISAGREE, and one or two
+lines why (add a better option if you have one). Then Claude reads it and writes the final "Both agree" list
+for the owner. Keep it practical: a family of ~7 Fire Sticks (some old: AFTMM Android 7, 1 GB), one owner who
+does all support, no laptop with him most days, builds only on GitHub Actions.
+
+Background (short): Galaxy Media is the family home-screen app (gold/black premium look, holiday story scenes,
+Sports stadium with scores). Planned extras: a private Telegram bot + free Cloudflare Worker that carries
+messages to the TVs, deals, crash reports, trial requests and friend-code counts.
+
+| # | Question | Claude's recommendation | ChatGPT (AGREE / DISAGREE + why) |
+|---|---|---|---|
+| 1 | What to build next, in what order? | (a) Owner-stick-first releases (new versions reach only the owner's stick until he says go: the v0.14.22 main mistake shows why), (b) welcome tour, (c) "What's new" card, (d) Christmas snowball screen moment. Then the Telegram/Cloudflare service, then the rest. | AGREE. Put the owner-only release path first, followed by a skippable tour, the What's New card and Christmas snowball. Keep the owner workflow usable from a phone before adding the backend. |
+| 2 | How to stop accidental family releases (uploads to main)? | Build only on a test branch by default; family release = owner presses "Run workflow" on a separate "Release" action (or marks the release Latest). Sticks follow GitHub "latest" only. | AGREE. Remove publishing from pushes to main and require a phone-accessible owner approval to promote the exact APK tested on the owner's stick. Family sticks should keep following Latest. |
+| 3 | Telegram bot + Cloudflare Worker as the one owner backend (messages, deals, paid, renewals, crash reports, trials, friend counts, security reports)? | Yes. Free, no server to maintain, owner already uses Telegram. Keep the bot locked to the owner's account. | AGREE. Start with owner messages and deals. Use Telegram owner allowlisting and per-device credentials. Add crash reporting after redaction and retention limits, and keep payment details out of the bot. |
+| 4 | Security check: how far? | "Security check" (not "antivirus"): allow-list of apps from the codes file, signature check of the owner's own apps, risky permissions (accessibility, device admin, overlay, keyboard), ADB/unknown sources, weekly report to the owner. Optional VirusTotal hash check from the Worker, not the stick. | AGREE. Use readable checks and explain which signals each Fire OS version exposes. Keep privileged settings read-only and make any external hash lookup opt-in. |
+| 5 | My logins card vs own Galaxy Keyboard | Logins card first (small). Keyboard only if typing logins is still a real pain (big build, GPL code to publish, must test on every model). | AGREE. Start with a Help card that opens official sign-in or device-code flows. Avoid storing passwords and revisit the keyboard only if testers still report friction. |
+| 6 | Screen "out of the TV" moments (ball cracks the glass, snowball splat) | Keep them rare: at most once a day per stick, never the first look after the TV turns on, never while the remote is used, crack always heals in ~4 s, sound off, older sticks skip, a Settings On/Off. Start with the snowball only. | AGREE. Start with the snowball, stop it immediately on remote input, and skip the animation on low-memory sticks. Share the daily limit across all such effects. |
+| 7 | Idle screen (Lobby) moments | 2 per theme: G knocks on the glass + a character peeks in and waves. One moment every few minutes. | DISAGREE. Start with one silent moment per theme and cap it at once per idle session. Add a second after checking resume responsiveness on the oldest stick. |
+| 8 | Story "out of the TV" holiday moments: which ones? | Easter (crack spreads onto the screen, chick pecks through), Valentine's (arrow sticks in the glass), Christmas snowball. Skip the knife (Thanksgiving) - may feel violent for kids. | AGREE. Pilot Christmas, then try the Easter chick and Valentine arrow if the first effect performs well. Use the same remote interruption and low-memory rules for each. |
+| 9 | Payments | One "Pay now" page: Cash App and Zelle as the main way (simple for family); a card/Apple Pay link only after the owner checks the processor's rules for his business type. | AGREE. Show the recipient, due amount, and how to confirm payment. Keep card entry on a processor-hosted page once the owner has checked eligibility. |
+| 10 | Friend codes and free trials | Count a referral only when the friend starts a trial; owner approves each trial by hand at first; 1-day trial. | AGREE. Count each approved trial once after first use, and start the 24-hour window at activation. Keep an owner approval queue and audit trail before automating anything. |
+| 11 | ZIP weather | Keep it on the Sports stadium only (owner removed it from story scenes). | AGREE. Keep ZIP weather on Sports stadium, cache requests, and let the stadium open when weather is unavailable. |
+| 12 | Where XC Player / Galaxy Theater downloads live | Owner's own GitHub release page with the tested versions; phone QR codes and Galaxy Media both point there. | DISAGREE. Use a mobile-friendly landing page with separate iOS, Android and Fire TV links. Use official stores or publisher-authorized APKs, and point Fire TV to the exact tested build. |
+| 13 | Speed on old sticks | Speed rules: one moment at a time, still version on low-memory sticks plus an automatic "speed guard", art loaded only while shown and compressed, everything paused when another app is open. Time TiviMate opening before/after each release. | AGREE. Use the 1 GB AFTMM as a release gate. Compare the median of three cold TiviMate launches and check Home responsiveness and memory during a longer idle run. |
+| 14 | Anything important missing? | (ChatGPT: add your top 1-3 ideas or risks here.) | AGREE. Keep a tested recovery path to the last good stable build, make promotion and recovery workable from the owner's phone, and redact credentials and private URLs from logs and screenshots. |
+
+## Final list (Claude fills in after ChatGPT)
+- Both agree:
+- Disagree / owner decides:
