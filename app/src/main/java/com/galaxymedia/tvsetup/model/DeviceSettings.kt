@@ -11,7 +11,8 @@ data class AppEntry(
     val autoUpdate: Boolean,
     val pinned: Boolean,
     val managedByStore: Boolean,
-    val tag: String = ""   // optional short note shown under the name on the shelf, for example "Best choice"
+    val tag: String = "",  // optional short note shown under the name on the shelf, for example "Best choice"
+    val sha256: String = ""  // optional pin: the APK must have exactly this SHA-256 or it is not installed
 )
 
 data class BoxingEvent(val date: String, val title: String, val platform: String)
@@ -62,7 +63,8 @@ data class DeviceSettings(
                         autoUpdate = a.optBoolean("autoUpdate", true),
                         pinned = a.optBoolean("pinned", true),
                         managedByStore = a.optBoolean("managedByStore", false),
-                        tag = a.optString("tag", "")
+                        tag = a.optString("tag", ""),
+                        sha256 = a.optString("sha256", "")
                     )
                 }
             }

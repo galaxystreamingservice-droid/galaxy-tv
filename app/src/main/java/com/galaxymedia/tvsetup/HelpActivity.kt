@@ -182,7 +182,7 @@ class HelpActivity : AppCompatActivity() {
             bgColor = Gold.BG; cardColor = Color.parseColor("#0B0907")
             textColor = Gold.IVORY; mutedColor = Gold.MUTED; accent = Gold.GOLD
         }
-        val root = FrameLayout(this).apply { setBackgroundColor(bgColor) }
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor); if (Gold.on(prefs)) background = Gold.bg(prefs, bgColor) }
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -353,7 +353,7 @@ class HelpActivity : AppCompatActivity() {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dpf(radiusDp)
         setColor(cardColor)
-        if (prefs.highContrast) setStroke(dp(2), Color.WHITE) else setStroke(dp(1), (Gold.GOLD and 0x00FFFFFF) or 0x55000000)
+        if (prefs.highContrast) setStroke(dp(2), Color.WHITE) else setStroke(dp(2), (Gold.GOLD and 0x00FFFFFF) or 0xB3000000.toInt())
     }
 
     private fun ringBg(radiusDp: Float): Drawable {

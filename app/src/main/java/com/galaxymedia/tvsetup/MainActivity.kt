@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
 
     private val ready = ArrayDeque<Pair<AppEntry, java.io.File>>()
     private var installRun: List<AppEntry> = emptyList()
-    private var progressDialog: AlertDialog? = null
+    private var progressDialog: android.app.Dialog? = null
     private var progressText: TextView? = null
     private var progressNote: TextView? = null
     private var progressBar: ProgressBar? = null
@@ -160,19 +160,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun warnOldVpn(vpn: AppEntry, todo: List<AppEntry>) {
         vpnWarned = true
-        AlertDialog.Builder(this)
-            .setTitle("Remove the old VPN first")
-            .setMessage("A newer ${vpn.name} is ready. If the install fails, remove the old VPN and run this again. You will sign in to the VPN once more.")
-            .setPositiveButton("Remove old VPN") { _, _ ->
+        GoldDialog.show(this, "VPN update", "Remove the old VPN first",
+            "A newer ${vpn.name} is ready. If the install fails, remove the old VPN and run this again. You will sign in to the VPN once more.", null, listOf(
+            "Remove old VPN" to {
                 try {
                     startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${vpn.packageName}")))
                 } catch (e: Exception) {
                     Gold.toast(this, "Couldn't open the remove screen.", Toast.LENGTH_LONG)
                 }
-            }
-            .setNegativeButton("Install anyway") { _, _ -> downloadAll(todo) }
-            .setOnDismissListener { }
-            .show()
+                Unit
+            },
+            "Install anyway" to { downloadAll(todo) }
+        ))
     }
 
     private fun downloadAll(todo: List<AppEntry>) {
@@ -182,7 +181,7 @@ class MainActivity : AppCompatActivity() {
             for (app in todo) {
                 withContext(Dispatchers.Main) { updateProgress("Downloading ${app.name}  (${done + 1} of ${todo.size})", done) }
                 val file = updater.download(app)
-                if (file != null) ready.addLast(app to file) else logAsync("FAIL ${app.name}: download error")
+                if (file != null) ready.addLast(app to file) else logAsync("FAIL ${app.name}: ${updater.lastError.ifBlank { "download error" }}")
                 done++
             }
             withContext(Dispatchers.Main) {
@@ -251,12 +250,9 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
         val missing = run.count { !updater.isInstalled(it.packageName) }
         val lines = run.joinToString("\n") { a -> (if (updater.isInstalled(a.packageName)) "OK         " else "Not installed  ") + a.name }
-        val b = AlertDialog.Builder(this)
-            .setTitle(if (missing == 0) "All done" else "$missing not installed yet")
-            .setMessage(lines)
-            .setPositiveButton("Done", null)
-        if (missing > 0) b.setNegativeButton("Try again") { _, _ -> startInstalls() }
-        b.show()
+        val btns = mutableListOf<Pair<String, () -> Unit>>("Done" to {})
+        if (missing > 0) btns += "Try again" to { startInstalls() }
+        GoldDialog.show(this, "Install / update", if (missing == 0) "All done" else "$missing not installed yet", lines, null, btns)
     }
 
     private fun showProgress(title: String, total: Int) {
@@ -264,17 +260,20 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(28), dp(20), dp(28), dp(12))
         }
-        progressText = TextView(this).apply { textSize = 20f; text = "Starting…" }
+        val gold = Gold.on(prefs)
+        progressText = TextView(this).apply { textSize = 20f; text = "Starting…"; if (gold) { setTextColor(Gold.IVORY); typeface = Gold.serif(context) } }
         progressNote = TextView(this).apply {
             text = "Please don't press anything on the remote while this runs."
             textSize = 16f
             setPadding(0, dp(8), 0, dp(14))
+            if (gold) { setTextColor(Gold.MUTED); typeface = Gold.serif(context) }
         }
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = total; progress = 0 }
         box.addView(progressText)
         box.addView(progressNote)
         box.addView(progressBar, LinearLayout.LayoutParams(-1, -2))
-        progressDialog = AlertDialog.Builder(this).setTitle(title).setView(box).setCancelable(false).show()
+        if (Gold.on(prefs)) box.setPadding(0, 0, 0, 0)
+        progressDialog = GoldDialog.show(this, "Working", title, "", null, emptyList(), extra = box, cancelable = false)
     }
 
     private fun updateProgress(text: String, done: Int) {
@@ -295,17 +294,17 @@ class MainActivity : AppCompatActivity() {
     private fun askInstallPermission() {
         val d = resources.displayMetrics.density
         val qr = HelpVideos.panel(this, "unknown_apps", prefs.textScale, Color.GRAY, (130 * d).toInt())
-        AlertDialog.Builder(this)
-            .setTitle("Allow installs")
-            .setMessage("Turn ON 'Install unknown apps' for Galaxy Media on the next screen, then come back and press Install / update apps.")
-            .apply { if (qr != null) setView(LinearLayout(this@MainActivity).apply {
-                gravity = android.view.Gravity.CENTER; setPadding(0, (12 * d).toInt(), 0, 0); addView(qr)
-            }) }
-            .setPositiveButton("Open") { _, _ ->
+        val qrBox = if (qr != null) LinearLayout(this@MainActivity).apply {
+            gravity = android.view.Gravity.CENTER; setPadding(0, (12 * d).toInt(), 0, 0); addView(qr)
+        } else null
+        GoldDialog.show(this, "One-time step", "Allow installs",
+            "Turn ON 'Install unknown apps' for Galaxy Media on the next screen, then come back and press Install / update apps.", null, listOf(
+            "Open" to {
                 SystemSettings.open(this, SystemSettings.Target.UNKNOWN_SOURCES, packageName, "Settings › My Fire TV › Developer options › Install unknown apps")
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+                Unit
+            },
+            "Cancel" to {}
+        ), extra = qrBox)
     }
 
     private fun askForSettingsUrl() {
@@ -313,11 +312,9 @@ class MainActivity : AppCompatActivity() {
             hint = "GAL-1234"
             setText(if (prefs.settingsUrl.isBlank()) "" else prefs.settingsUrl)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Setup code")
-            .setMessage("Enter the short setup code (like GAL-1234). The full link or the 32-character code also works.")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
+        GoldDialog.show(this, "Setup", "Setup code",
+            "Enter the short setup code (like GAL-1234). The full link or the 32-character code also works.", null, listOf(
+            "Save" to {
                 val text = input.text.toString().trim()
                 if (text.isBlank()) {
                     log("Nothing was entered. Try again.")
@@ -333,9 +330,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+                Unit
+            },
+            "Cancel" to {}
+        ), extra = input)
     }
 
     private fun currentVersion(): String =
@@ -350,11 +348,15 @@ class MainActivity : AppCompatActivity() {
             val mine = currentVersion()
             if (!updater.isNewer(rel.version, mine)) { logAsync("Galaxy Media is up to date (v$mine)."); return@launch }
             logAsync("New version v${rel.version} found. Downloading…")
-            val file = updater.downloadTo(rel.apkUrl, "galaxy-self.apk")
+            val res = updater.downloadSelfVerified(rel)
             withContext(Dispatchers.Main) {
-                if (file == null) { log("FAIL Galaxy Media: download error"); return@withContext }
-                try { startActivity(updater.installIntent(file)) }
-                catch (e: Exception) { log("FAIL Galaxy Media: ${e.message}") }
+                when (res) {
+                    is SelfDownload.Fail -> log("FAIL Galaxy Media: ${res.why}")
+                    is SelfDownload.Ok -> {
+                        try { startActivity(updater.installIntent(res.file)) }
+                        catch (e: Exception) { log("FAIL Galaxy Media: ${e.message}") }
+                    }
+                }
             }
         }
     }

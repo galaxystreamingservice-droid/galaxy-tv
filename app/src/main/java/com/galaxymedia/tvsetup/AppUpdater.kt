@@ -11,7 +11,13 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class SelfRelease(val version: String, val apkUrl: String)
+data class SelfRelease(val version: String, val apkUrl: String, val sigUrl: String)
+
+/** Result of fetching Galaxy Media's own update: either a checked file, or the reason it was refused. */
+sealed class SelfDownload {
+    data class Ok(val file: File) : SelfDownload()
+    data class Fail(val why: String) : SelfDownload()
+}
 
 data class AppStatus(val app: AppEntry, val state: String) {
     fun line(): String = state.padEnd(8) + app.name
@@ -46,13 +52,22 @@ class AppUpdater(private val ctx: Context, private val prefs: Prefs) {
         AppStatus(a, state)
     }
 
+    /** Why the last download() returned null (shown in the log). */
+    var lastError: String = ""
+
     fun download(app: AppEntry): File? = try {
+        lastError = ""
         val conn = (URL(app.apkUrl).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true; connectTimeout = 15000; readTimeout = 60000
         }
         val file = File(ctx.cacheDir, "${app.packageName}.apk")
         conn.inputStream.use { inp -> file.outputStream().use { inp.copyTo(it) } }
-        file
+        // Optional pin: if the settings file lists a sha256 for this app, the file must match it.
+        if (app.sha256.isNotBlank() && !ReleaseVerifier.matchesPin(file, app.sha256)) {
+            file.delete()
+            lastError = "checksum does not match the settings file, NOT installed"
+            null
+        } else file
     } catch (e: Exception) { null }
 
 
@@ -68,11 +83,18 @@ class AppUpdater(private val ctx: Context, private val prefs: Prefs) {
         val tag = j.getString("tag_name").trimStart('v', 'V')
         val assets = j.getJSONArray("assets")
         var url = ""
+        var apkName = ""
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
-            if (a.getString("name").endsWith(".apk")) { url = a.getString("browser_download_url"); break }
+            if (a.getString("name").endsWith(".apk")) { url = a.getString("browser_download_url"); apkName = a.getString("name"); break }
         }
-        if (url.isBlank()) null else SelfRelease(tag, url)
+        // The owner's signature for that exact file is published next to it as "<name>.apk.sig".
+        var sigUrl = ""
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            if (apkName.isNotEmpty() && a.getString("name") == "$apkName.sig") { sigUrl = a.getString("browser_download_url"); break }
+        }
+        if (url.isBlank()) null else SelfRelease(tag, url, sigUrl)
     } catch (e: Exception) { null }
 
     fun isNewer(remote: String, local: String): Boolean {
@@ -93,6 +115,40 @@ class AppUpdater(private val ctx: Context, private val prefs: Prefs) {
         conn.inputStream.use { inp -> file.outputStream().use { inp.copyTo(it) } }
         file
     } catch (e: Exception) { null }
+
+    fun fetchBytes(url: String, maxBytes: Int): ByteArray? {
+        return try {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true; connectTimeout = 15000; readTimeout = 30000
+            }
+            val out = java.io.ByteArrayOutputStream()
+            conn.inputStream.use { inp ->
+                val buf = ByteArray(1024)
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > maxBytes) throw java.io.IOException("too big")
+                }
+            }
+            out.toByteArray()
+        } catch (e: Exception) { null }
+    }
+
+    /**
+     * Downloads the newest Galaxy Media and refuses to hand it to Android's installer unless the
+     * owner's signature checks out. A hijacked GitHub login cannot create that signature.
+     */
+    fun downloadSelfVerified(rel: SelfRelease): SelfDownload {
+        if (rel.sigUrl.isBlank()) return SelfDownload.Fail("this release has no signature file, so it was NOT installed")
+        val sig = fetchBytes(rel.sigUrl, 4096) ?: return SelfDownload.Fail("couldn't download the signature file")
+        val file = downloadTo(rel.apkUrl, "galaxy-self.apk") ?: return SelfDownload.Fail("download error")
+        if (!ReleaseVerifier.isSignedByOwner(file, sig)) {
+            file.delete()
+            return SelfDownload.Fail("signature check FAILED, the update was NOT installed")
+        }
+        return SelfDownload.Ok(file)
+    }
 
     fun installIntent(file: File): Intent {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)

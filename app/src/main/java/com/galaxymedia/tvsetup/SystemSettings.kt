@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -88,11 +87,9 @@ object SystemSettings {
             if (target != Target.MAIN) Gold.toast(activity, "Opened Settings. Go to: $hint", Toast.LENGTH_LONG)
             return if (target == Target.MAIN) Result.EXACT else Result.GENERAL
         }
-        AlertDialog.Builder(activity)
-            .setTitle("Here's where to go")
-            .setMessage("Fire TV doesn't let apps open its Settings page, so this one is a quick manual step.\n\n1. Press Home on your remote.\n2. Open the gear icon (Settings).\n3. Then go to:\n\n$hint")
-            .setPositiveButton("OK", null)
-            .show()
+        GoldDialog.show(activity, "Fire TV settings", "Here's where to go",
+            "Fire TV doesn't let apps open its Settings page, so this one is a quick manual step.\n\n1. Press Home on your remote.\n2. Open the gear icon (Settings).\n3. Then go to:\n\n$hint",
+            null, listOf("OK" to {}))
         return Result.NONE
     }
 }

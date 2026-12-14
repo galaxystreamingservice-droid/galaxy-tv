@@ -247,9 +247,31 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("boardSeenAt", 0L)
         set(v) = sp.edit().putLong("boardSeenAt", v).apply()
 
+    /** The one-time "Help is up here" card on Home. */
+    var helpCardSeen: Boolean
+        get() = sp.getBoolean("helpCardSeen", false)
+        set(v) = sp.edit().putBoolean("helpCardSeen", v).apply()
+
     var boardNoteDone: String
         get() = sp.getString("boardNoteDone", "") ?: ""
         set(v) = sp.edit().putString("boardNoteDone", v).apply()
+
+    /** Deals (v0.14.22): the raw "_deal" entry last fetched, which one we saw first and when, and whose card was shown. */
+    var dealRaw: String
+        get() = sp.getString("dealRaw", "") ?: ""
+        set(v) = sp.edit().putString("dealRaw", v).apply()
+
+    var dealId: String
+        get() = sp.getString("dealId", "") ?: ""
+        set(v) = sp.edit().putString("dealId", v).apply()
+
+    var dealSeenAt: Long
+        get() = sp.getLong("dealSeenAt", 0L)
+        set(v) = sp.edit().putLong("dealSeenAt", v).apply()
+
+    var dealCardDone: String
+        get() = sp.getString("dealCardDone", "") ?: ""
+        set(v) = sp.edit().putString("dealCardDone", v).apply()
 
     var lastCleanup: Long
         get() = sp.getLong("lastCleanup", 0L)

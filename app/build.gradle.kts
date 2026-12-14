@@ -11,17 +11,24 @@ android {
         applicationId = "com.galaxymedia.tvsetup"
         minSdk = 25 // Fire OS 6+ (Fire TV Stick 4K 1st gen and newer)
         targetSdk = 34
-        versionCode = 83
-        versionName = "0.14.3"
+        versionCode = 103
+        versionName = "0.14.22"
     }
 
     // One fixed signing key, so every build installs over the last one without an uninstall.
+    // The key file and its passwords are NOT stored in the repo. The GitHub workflow restores the
+    // file from a GitHub secret and passes these environment variables. A build without them
+    // (for example on a laptop) is signed with a throw-away key and can NOT update the sticks;
+    // the workflow double-checks the key before it publishes anything.
     signingConfigs {
         getByName("debug") {
-            storeFile = file("galaxy-debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            val ks = System.getenv("GALAXY_KS_FILE")
+            if (ks != null) {
+                storeFile = file(ks)
+                storePassword = System.getenv("GALAXY_KS_PASS")
+                keyAlias = System.getenv("GALAXY_KEY_ALIAS")
+                keyPassword = System.getenv("GALAXY_KEY_PASS")
+            }
         }
     }
 

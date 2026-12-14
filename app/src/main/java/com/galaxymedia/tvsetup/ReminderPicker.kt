@@ -1,7 +1,6 @@
 package com.galaxymedia.tvsetup
 
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -27,9 +26,7 @@ object ReminderPicker {
         val existing = parse(prefs.reminderDate)
         val labels = mutableListOf("In 1 month", "In 3 months (quarter)", "In 6 months (semi-annual)", "In 1 year", "Pick a date…")
         if (existing != null) labels += "Clear the reminder"
-        AlertDialog.Builder(activity)
-            .setTitle(if (afterPaying) "Paid? Remind me again…" else "Set a reminder")
-            .setItems(labels.toTypedArray()) { _, which ->
+        GoldDialog.pick(activity, "Reminder", if (afterPaying) "Paid? Remind me again…" else "Set a reminder", labels) { which ->
                 when (which) {
                     0 -> setIn(activity, prefs, 1, afterPaying, existing, onDone)
                     1 -> setIn(activity, prefs, 3, afterPaying, existing, onDone)
@@ -43,8 +40,6 @@ object ReminderPicker {
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun setIn(activity: AppCompatActivity, prefs: Prefs, months: Int, afterPaying: Boolean, existing: Date?, onDone: () -> Unit) {
@@ -71,26 +66,18 @@ object ReminderPicker {
             monthLabels += nameFmt.format(c.time)
             c.add(Calendar.MONTH, 1)
         }
-        AlertDialog.Builder(activity)
-            .setTitle("Pick the month")
-            .setItems(monthLabels.toTypedArray()) { _, mi ->
+        GoldDialog.pick(activity, "Reminder", "Pick the month", monthLabels) { mi ->
                 val first = firsts[mi]
                 val startDay = if (mi == 0) today.get(Calendar.DAY_OF_MONTH) else 1
                 val lastDay = first.getActualMaximum(Calendar.DAY_OF_MONTH)
                 val days = (startDay..lastDay).map { it.toString() }
-                AlertDialog.Builder(activity)
-                    .setTitle("Pick the day · " + monthLabels[mi])
-                    .setItems(days.toTypedArray()) { _, di ->
-                        val d = first.clone() as Calendar
-                        d.set(Calendar.DAY_OF_MONTH, startDay + di)
-                        d.set(Calendar.HOUR_OF_DAY, 0); d.set(Calendar.MINUTE, 0); d.set(Calendar.SECOND, 0)
-                        save(activity, prefs, d.time, onDone)
-                    }
-                    .setNegativeButton("Back") { _, _ -> pickDate(activity, prefs, onDone) }
-                    .show()
+                GoldDialog.pick(activity, "Reminder", "Pick the day · " + monthLabels[mi], days, -1, listOf("Back" to { pickDate(activity, prefs, onDone) })) { di ->
+                    val d = first.clone() as Calendar
+                    d.set(Calendar.DAY_OF_MONTH, startDay + di)
+                    d.set(Calendar.HOUR_OF_DAY, 0); d.set(Calendar.MINUTE, 0); d.set(Calendar.SECOND, 0)
+                    save(activity, prefs, d.time, onDone)
+                }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun save(activity: AppCompatActivity, prefs: Prefs, date: Date, onDone: () -> Unit) {

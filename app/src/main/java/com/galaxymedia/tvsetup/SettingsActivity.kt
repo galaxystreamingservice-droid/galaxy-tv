@@ -1,6 +1,5 @@
 package com.galaxymedia.tvsetup
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -54,6 +53,8 @@ class SettingsActivity : AppCompatActivity() {
     private var tab = "Me"
     private var ownerOn = false
     private lateinit var tabBar: LinearLayout
+    private var sectionLabel: TextView? = null
+    private var sectionTitle: TextView? = null
     private fun tabOf(label: String): String = when (label) {
         "Your name", "Contact", "Weather", "Sports scores", "My teams", "Renewal reminder" -> "Me"
         "Background", "Holiday touches", "Highlight color", "Screen effects", "Background movement", "Screen edge",
@@ -87,7 +88,91 @@ class SettingsActivity : AppCompatActivity() {
         render(0)
     }
 
+    /** Gold look: a left rail (name, tabs, version) and a wide panel of rows, like the approved design. */
+    private fun buildGoldShell(): View {
+        val root = FrameLayout(this).apply { background = Gold.bg(prefs, Color.BLACK) }
+        val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(225, 8, 6, 5))
+            setPadding(dp(44), dp(40), dp(28), dp(32))
+        }
+        rail.addView(TextView(this).apply {
+            text = "Galaxy Media"; textSize = 13f; setTextColor(gold); typeface = capsFont; isAllCaps = true; letterSpacing = 0.22f
+        })
+        titleView = TextView(this).apply {
+            text = "Settings"; textSize = 40f * prefs.textScale; setTextColor(ivory); typeface = serifFont; setPadding(0, dp(16), 0, 0)
+        }
+        rail.addView(titleView)
+        rail.addView(View(this).apply { setBackgroundColor(gold) }, LinearLayout.LayoutParams(dp(40), dp(1)).apply { topMargin = dp(12); bottomMargin = dp(22) })
+        tabBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        rail.addView(tabBar, LinearLayout.LayoutParams(MATCH, WRAP))
+        rail.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        rail.addView(versionLine())
+        rail.addView(TextView(this).apply { text = "Back to close"; textSize = 15f; setTextColor(Color.argb(150, 244, 238, 226)); typeface = serifFont; setPadding(0, dp(2), 0, 0) })
+        split.addView(rail, LinearLayout.LayoutParams(dp(300), MATCH))
+        split.addView(View(this).apply { setBackgroundColor((gold and 0x00FFFFFF) or 0x66000000) }, LinearLayout.LayoutParams(dp(1), MATCH))
+
+        val pane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(44), dp(40), dp(44), dp(24))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(170, 11, 9, 7), Color.argb(120, 11, 9, 7)))
+        }
+        sectionLabel = TextView(this).apply { textSize = 13f; setTextColor(gold); typeface = capsFont; isAllCaps = true; letterSpacing = 0.22f }
+        sectionTitle = TextView(this).apply { textSize = 34f * prefs.textScale; setTextColor(ivory); typeface = serifFont; setPadding(0, dp(2), 0, dp(14)) }
+        pane.addView(sectionLabel); pane.addView(sectionTitle)
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            clipChildren = false
+            clipToPadding = false
+            addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        pane.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        split.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
+        root.addView(split, FrameLayout.LayoutParams(MATCH, MATCH))
+        return root
+    }
+
+    /** The version line. Holding OK on it opens the owner tools (hidden apps, season tests, preview). */
+    private fun versionLine(): TextView = TextView(this).apply {
+        text = "Version " + try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+        textSize = 12f * prefs.textScale
+        letterSpacing = 0.14f
+        setTextColor(Color.argb(170, 214, 184, 122))
+        typeface = capsFont; isAllCaps = true
+        setPadding(0, dp(6), dp(16), dp(6))
+        isFocusable = true
+        isLongClickable = true
+        setOnFocusChangeListener { v, has -> v.alpha = if (has) 1f else 0.75f }
+        setOnLongClickListener {
+            ownerOn = !ownerOn
+            if (ownerOn && "Owner" !in tabs) tabs += "Owner"
+            if (!ownerOn) { tabs.remove("Owner"); if (tab == "Owner") tab = "Me" }
+            Gold.toast(this@SettingsActivity, if (ownerOn) "Owner tools on" else "Owner tools off", Toast.LENGTH_SHORT)
+            renderTabs(); render(0, false)
+            true
+        }
+    }
+
+    private class Diamond(private val c: Int) : Drawable() {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = c }
+        override fun draw(canvas: android.graphics.Canvas) {
+            val b = bounds; val cx = b.exactCenterX(); val cy = b.exactCenterY(); val r = b.width() / 2f
+            val path = android.graphics.Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close() }
+            canvas.drawPath(path, p)
+        }
+        override fun setAlpha(alpha: Int) { p.alpha = alpha }
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) { p.colorFilter = cf }
+        @Suppress("DEPRECATION") override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
     private fun buildShell(): View {
+        if (premium) return buildGoldShell()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor) }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -182,15 +267,14 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun confirmReset() {
-        AlertDialog.Builder(this)
-            .setTitle("Reset my look?")
-            .setMessage("Puts accent, background, sports, shelf, text size, contrast, quiet mode, night dimming and motion back to the defaults. Your name and teams stay.")
-            .setPositiveButton("Reset") { _, _ ->
+        GoldDialog.show(this, "My look", "Reset my look?",
+            "Puts accent, background, sports, shelf, text size, contrast, quiet mode, night dimming and motion back to the defaults. Your name and teams stay.", null, listOf(
+            "Reset" to {
                 prefs.resetLook()
                 recreate()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            "Cancel" to {}
+        ))
     }
 
     private fun teamsSummary(): String {
@@ -206,8 +290,11 @@ class SettingsActivity : AppCompatActivity() {
         val out = mutableListOf<Row>()
         out += Row("Your name", prefs.userName.ifBlank { "Not set" }, false) { askName() }
         out += Row("Contact", "Message Galaxy Media", false) { startActivity(android.content.Intent(this, ContactActivity::class.java)) }
-        val accIdx = out.size
-        out += Row("Highlight color", Themes.accentName(prefs.accent), false) { pickAccent(accIdx) }
+        // The premium look uses one gold highlight, so the color choice only shows in the plain (high contrast) look.
+        if (!premium) {
+            val accIdx = out.size
+            out += Row("Highlight color", Themes.accentName(prefs.accent), false) { pickAccent(accIdx) }
+        }
         out += Row("Sports scores", sportsName(prefs.sports), true) {
             prefs.sports = Themes.next(sportsModes, prefs.sports)
         }
@@ -299,6 +386,16 @@ class SettingsActivity : AppCompatActivity() {
     private fun render(focusIndex: Int, takeFocus: Boolean = true) {
         accent = Themes.accentColor(prefs.accent)
         titleView.setTextColor(if (premium) ivory else accent)
+        if (premium) {
+            sectionLabel?.text = tab
+            sectionTitle?.text = when (tab) {
+                "Me" -> "About you"
+                "Look" -> "How your home screen looks"
+                "Easy to see" -> "Make it easier to read"
+                "Stick" -> "Looking after this stick"
+                else -> "Owner tools"
+            }
+        }
         list.removeAllViews()
         val all = rows()
         val target = all.getOrNull(focusIndex)
@@ -318,15 +415,23 @@ class SettingsActivity : AppCompatActivity() {
         for (t in tabs) {
             val tv = TextView(this).apply {
                 text = t
-                textSize = (if (premium) 22f else 18f) * prefs.textScale
+                textSize = (if (premium) 26f else 18f) * prefs.textScale
                 if (premium) typeface = serifFont
-                gravity = Gravity.CENTER
-                setPadding(dp(22), dp(8), dp(22), dp(10))
+                gravity = if (premium) (Gravity.START or Gravity.CENTER_VERTICAL) else Gravity.CENTER
+                if (premium) { compoundDrawablePadding = dp(16); setPadding(dp(14), dp(10), dp(14), dp(10)) }
+                else setPadding(dp(22), dp(8), dp(22), dp(10))
                 isFocusable = true
                 isClickable = true
             }
             fun paint(has: Boolean) {
                 val on = t == tab
+                if (premium) {
+                    val d = Diamond(if (on || has) (if (has) goldHi else gold) else Color.TRANSPARENT).apply { setBounds(0, 0, dp(10), dp(10)) }
+                    tv.setCompoundDrawablesRelative(d, null, null, null)
+                    tv.setTextColor(if (has) goldHi else if (on) ivory else Color.argb(150, 244, 238, 226))
+                    tv.background = if (has) ringBg(12f) else null
+                    return
+                }
                 tv.setTextColor(if (has) (if (premium) goldHi else Color.BLACK) else if (on) (if (premium) gold else accent) else (if (premium) Color.argb(150, 244, 238, 226) else mutedColor))
                 tv.background = if (has) ringBg(18f) else if (on && premium) GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE; cornerRadius = dpf(18f)
@@ -339,7 +444,7 @@ class SettingsActivity : AppCompatActivity() {
                 paint(has)
             }
             tv.setOnClickListener { list.getChildAt(0)?.requestFocus() }
-            tabBar.addView(tv, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
+            tabBar.addView(tv, if (premium) LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) } else LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
         }
     }
 
@@ -417,17 +522,14 @@ class SettingsActivity : AppCompatActivity() {
             setSingleLine(true)
             setText(prefs.userName)
         }
-        AlertDialog.Builder(this)
-            .setTitle("What's your name?")
-            .setMessage("It shows in your greeting on the home screen.")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
+        GoldDialog.show(this, "Me", "What's your name?", "It shows in your greeting on the home screen.", null, listOf(
+            "Save" to {
                 prefs.userName = input.text.toString().trim()
                 prefs.namePrompted = true
                 render(0)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            "Cancel" to {}
+        ), extra = input)
     }
 
     // ── weather city ──
@@ -438,19 +540,16 @@ class SettingsActivity : AppCompatActivity() {
             setSingleLine(true)
             setText(prefs.weatherName)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Weather city")
-            .setMessage("Shows the temperature next to your greeting.")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ -> findCity(input.text.toString().trim(), rowIndex) }
-            .setNeutralButton("Turn off") { _, _ ->
+        GoldDialog.show(this, "Weather", "Weather city", "Shows the temperature next to your greeting.", null, listOf(
+            "Save" to { findCity(input.text.toString().trim(), rowIndex) },
+            "Turn off" to {
                 prefs.weatherName = ""
                 prefs.weatherLat = ""
                 prefs.weatherLon = ""
                 render(rowIndex)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            "Cancel" to {}
+        ), extra = input)
     }
 
     private fun findCity(q: String, rowIndex: Int) {
@@ -477,30 +576,20 @@ class SettingsActivity : AppCompatActivity() {
     private fun pickAccent(rowIndex: Int) {
         val keys = Themes.accentKeys
         val names = keys.map { Themes.accentName(it) }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Accent color")
-            .setSingleChoiceItems(names, keys.indexOf(prefs.accent).coerceAtLeast(0)) { dialog, which ->
-                prefs.accent = keys[which]
-                dialog.dismiss()
-                render(rowIndex)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        GoldDialog.pick(this, "My look", "Accent color", names.toList(), keys.indexOf(prefs.accent).coerceAtLeast(0)) { which ->
+            prefs.accent = keys[which]
+            render(rowIndex)
+        }
     }
 
     private fun pickBackground(rowIndex: Int) {
         val keys = Themes.wallpapersFor(Themes.liteFor(this, prefs.animations))
         val names = keys.map { Themes.wallpaperName(it) }.toTypedArray()
         val current = keys.indexOf(prefs.wallpaper).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("Background")
-            .setSingleChoiceItems(names, current) { dialog, which ->
-                prefs.wallpaper = keys[which]
-                dialog.dismiss()
-                render(rowIndex)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        GoldDialog.pick(this, "My look", "Background", names.toList(), current) { which ->
+            prefs.wallpaper = keys[which]
+            render(rowIndex)
+        }
     }
 
     private fun pickHidden(rowIndex: Int) {
@@ -514,30 +603,23 @@ class SettingsActivity : AppCompatActivity() {
         }
         val hidden = prefs.hiddenApps
         val checked = BooleanArray(apps.size) { i -> apps[i].packageName in hidden }
-        AlertDialog.Builder(this)
-            .setTitle("Hide apps from the shelf")
-            .setMultiChoiceItems(apps.map { it.name }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("Save") { _, _ ->
-                val keep = hidden.filter { h -> apps.none { it.packageName == h } }.toMutableSet()
-                apps.forEachIndexed { i, a -> if (checked[i]) keep += a.packageName }
-                prefs.hiddenApps = keep
-                render(rowIndex)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        GoldDialog.multi(this, "Shelf", "Hide apps from the shelf", apps.map { it.name }, checked) {
+            val keep = hidden.filter { h -> apps.none { it.packageName == h } }.toMutableSet()
+            apps.forEachIndexed { i, a -> if (checked[i]) keep += a.packageName }
+            prefs.hiddenApps = keep
+            render(rowIndex)
+        }
     }
 
     private fun pickLeague(rowIndex: Int) {
         val labels = SportsRepository.teamLeagueLabels()
-        AlertDialog.Builder(this)
-            .setTitle("Pick a league")
-            .setItems(labels.toTypedArray()) { _, i -> loadTeams(labels[i], rowIndex) }
-            .setNeutralButton("Clear all") { _, _ ->
+        GoldDialog.pick(this, "My teams", "Pick a league", labels.toList(), -1, listOf(
+            "Close" to { render(rowIndex) },
+            "Clear all" to {
                 prefs.myTeams = emptySet()
                 render(rowIndex)
             }
-            .setNegativeButton("Close") { _, _ -> render(rowIndex) }
-            .show()
+        )) { i -> loadTeams(labels[i], rowIndex) }
     }
 
     private fun loadTeams(label: String, rowIndex: Int) {
@@ -553,17 +635,12 @@ class SettingsActivity : AppCompatActivity() {
                 val keys = teams.map { "$label:${it.first}" }
                 val current = prefs.myTeamKeys
                 val checked = BooleanArray(teams.size) { i -> keys[i] in current }
-                AlertDialog.Builder(this)
-                    .setTitle("$label teams")
-                    .setMultiChoiceItems(teams.map { it.second }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-                    .setPositiveButton("Save") { _, _ ->
-                        val keep = prefs.myTeams.filter { !it.startsWith("$label:") }.toMutableSet()
-                        teams.forEachIndexed { i, t -> if (checked[i]) keep += "$label:${t.first}|${t.second}" }
-                        prefs.myTeams = keep
-                        render(rowIndex)
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                GoldDialog.multi(this, "My teams", "$label teams", teams.map { it.second }, checked) {
+                    val keep = prefs.myTeams.filter { !it.startsWith("$label:") }.toMutableSet()
+                    teams.forEachIndexed { i, t -> if (checked[i]) keep += "$label:${t.first}|${t.second}" }
+                    prefs.myTeams = keep
+                    render(rowIndex)
+                }
             }
         }.start()
     }

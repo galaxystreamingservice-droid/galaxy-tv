@@ -16,7 +16,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -40,7 +39,7 @@ class AllAppsActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Gold.page(prefs, Color.parseColor("#050816")))
+            background = Gold.bg(prefs, Color.parseColor("#050816"))
             setPadding(dp(56), dp(32), dp(56), dp(24))
         }
         root.addView(TextView(this).apply {
@@ -111,22 +110,17 @@ class AllAppsActivity : AppCompatActivity() {
     /** Apps Amazon allows to be removed get a normal Fire TV uninstall prompt. Built-in apps cannot be removed here. */
     private fun confirmRemove(e: Entry) {
         if (e.system) {
-            AlertDialog.Builder(this)
-                .setTitle(e.label)
-                .setMessage("This is a built-in app, so Fire TV does not let it be removed here.")
-                .setPositiveButton("OK", null)
-                .show()
+            GoldDialog.show(this, "Built-in app", e.label, "This is a built-in app, so Fire TV does not let it be removed here.", null, listOf("OK" to {}))
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("Remove ${e.label}?")
-            .setMessage("Fire TV will ask you to confirm. You can install it again later.")
-            .setPositiveButton("Remove") { _, _ ->
+        GoldDialog.show(this, "Remove app", "Remove ${e.label}?", "Fire TV will ask you to confirm. You can install it again later.", null, listOf(
+            "Remove" to {
                 try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${e.pkg}"))) }
                 catch (ex: Exception) { Gold.toast(this, "Couldn't start the removal.", Toast.LENGTH_LONG) }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+                Unit
+            },
+            "Cancel" to {}
+        ))
     }
 
     private fun bg(focused: Boolean): GradientDrawable = Gold.button(prefs, ::dp, accent, Color.parseColor("#14203D"), Color.parseColor("#2A3A63"), focused).apply { cornerRadius = dp(14).toFloat() }
